@@ -60,12 +60,15 @@
     var shared = {
       speed: 50,        // 0 — медленно, 100 — быстро
       fontSize: 26,
-      common: null      // свой текст учителя: один на всех
+      common: null,     // свой текст учителя: один на всех
+      shown: {}         // какой текст сейчас у какого игрока
     };
 
-    function deal() {
+    function deal(index) {
       if (shared.common) return shared.common;
-      var title = deck.next();
+      var busy = Object.keys(shared.shown).map(function (k) { return shared.shown[k]; });
+      var title = deck.next(busy);
+      shared.shown[index] = title;
       for (var i = 0; i < TEXTS.length; i++) if (TEXTS[i].title === title) return TEXTS[i];
       return TEXTS[0];
     }
@@ -75,6 +78,7 @@
     }
 
     var split = Core.createSplit(root, buildPanel);
+    split.onRebuild = function () { shared.shown = {}; };
 
     function each(fn) {
       split.instances().forEach(function (inst) { if (inst && inst.setFont) fn(inst); });
@@ -125,14 +129,26 @@
     fileInput.addEventListener("change", function () {
       var file = fileInput.files && fileInput.files[0];
       if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function () {
-        var text = String(reader.result || "").slice(0, MAX_CHARS).trim();
+
+      function readAs(encoding, done) {
+        var reader = new FileReader();
+        reader.onload = function () { done(String(reader.result || "")); };
+        reader.onerror = function () { Core.toast("Не удалось прочитать файл"); };
+        reader.readAsText(file, encoding);
+      }
+
+      function show(text) {
+        text = text.slice(0, MAX_CHARS).trim();
         customInput.value = text;
+        fileInput.value = ""; // чтобы тот же файл можно было выбрать ещё раз
         useCustom(text, file.name.replace(/\.txt$/i, ""));
-      };
-      reader.onerror = function () { Core.toast("Не удалось прочитать файл"); };
-      reader.readAsText(file, "utf-8");
+      }
+
+      readAs("utf-8", function (text) {
+        // Старые файлы Блокнота сохранены в Windows-1251: в UTF-8 они дают «\uFFFD»
+        if (text.indexOf("\uFFFD") !== -1) readAs("windows-1251", show);
+        else show(text);
+      });
     });
     // Поле для своего текста стоит между общей панелью и экранами игроков
     root.insertBefore(customBox, root.children[1]);
@@ -140,7 +156,8 @@
     /* --- Экран одного игрока --- */
 
     function buildPanel(body, ctx) {
-      var st = { title: "", tokenized: null, hidden: 0, playing: false, peeking: false, finished: false };
+      var st = { title: "", total: 0, hidden: 0, playing: false, peeking: false, allGone: false, finished: false };
+      var spans = [];      // слова текста: создаём один раз, потом только гасим
       var tickTimer = null;
       var peekTimer = null;
 
@@ -149,25 +166,37 @@
       var textEl = el("div", { class: "reading-text" });
       var startBtn = el("button", { class: "btn gold small", text: "Старт", onclick: toggle });
       var peekBtn = el("button", { class: "btn violet small", text: "Подсмотреть", onclick: peek });
+      // Звезду даёт только эта кнопка, и включается она, когда исчезла половина слов
+      var doneBtn = el("button", { class: "btn green small", text: "Я прочитал!", onclick: finish });
 
       body.appendChild(el("div", { class: "reading-card" },
         el("div", { class: "row", style: "justify-content:space-between" }, titleEl, counterEl),
         textEl,
         el("div", { class: "row", style: "margin-top:12px" },
-          startBtn, peekBtn,
-          el("button", { class: "btn green small", text: "Я прочитал!", onclick: function () { finish(true); } }),
-          el("button", { class: "btn alt small", text: "Другой текст", onclick: function () { load(deal()); } })
+          startBtn, peekBtn, doneBtn,
+          el("button", { class: "btn alt small", text: "Другой текст", onclick: function () { load(deal(ctx.index)); } })
         )
       ));
 
       function load(entry) {
         stopTimers();
+        var tk = tokenize(entry.text);
         st.title = entry.title;
-        st.tokenized = tokenize(entry.text);
+        st.total = tk.words;
         st.hidden = 0;
         st.playing = false;
         st.peeking = false;
+        st.allGone = false;
         st.finished = false;
+
+        spans = [];
+        Core.clear(textEl);
+        tk.tokens.forEach(function (t) {
+          if (t.ws) { textEl.appendChild(document.createTextNode(" ")); return; }
+          var span = el("span", { class: "rword", text: t.text });
+          spans.push(span);
+          textEl.appendChild(span);
+        });
         draw();
       }
 
@@ -182,7 +211,7 @@
       }
 
       function play() {
-        if (st.finished) load(deal());
+        if (st.finished || st.allGone) load(deal(ctx.index));
         if (st.playing) return;
         st.playing = true;
         retime();
@@ -201,15 +230,18 @@
 
       function tick() {
         st.hidden++;
-        if (st.hidden >= st.tokenized.words) {
-          finish(false);
-          return;
+        if (st.hidden >= st.total) {
+          // Текст исчез целиком. Звезду ученик берёт сам кнопкой «Я прочитал!»
+          st.hidden = st.total;
+          st.allGone = true;
+          st.playing = false;
+          clearInterval(tickTimer);
         }
         draw();
       }
 
       function peek() {
-        if (st.peeking) return;
+        if (st.peeking || st.finished) return;
         st.peeking = true;
         clearInterval(tickTimer);
         draw();
@@ -221,34 +253,34 @@
       }
 
       // Текст прочитан: звезда один раз за текст
-      function finish(byHand) {
-        if (st.finished) return;
+      function finish() {
+        if (st.finished || st.hidden * 2 < st.total) return;
         st.finished = true;
         st.playing = false;
-        stopTimers();
         st.peeking = false;
-        if (!byHand) st.hidden = st.tokenized.words; // весь текст исчез сам
+        stopTimers();
         draw();
         ctx.addStar(1, textEl);
       }
 
       function draw() {
-        var total = st.tokenized.words;
         var hiddenNow = st.peeking ? 0 : st.hidden;
         textEl.style.fontSize = shared.fontSize + "px";
-        Core.clear(textEl);
-        st.tokenized.tokens.forEach(function (tk) {
-          if (tk.ws) { textEl.appendChild(document.createTextNode(" ")); return; }
-          textEl.appendChild(el("span", { class: "rword" + (tk.idx < hiddenNow ? " gone" : ""), text: tk.text }));
-        });
+        spans.forEach(function (span, i) { span.classList.toggle("gone", i < hiddenNow); });
+
         titleEl.textContent = st.title;
-        counterEl.textContent = st.finished ? "Прочитано! +1 ★" : "Осталось слов: " + (total - st.hidden) + " из " + total;
-        startBtn.textContent = st.finished ? "Новый текст" : (st.playing ? "Пауза" : (st.hidden > 0 ? "Дальше" : "Старт"));
+        if (st.finished) counterEl.textContent = "Прочитано! +1 ★";
+        else if (st.allGone) counterEl.textContent = "Текст исчез. Нажми «Я прочитал!»";
+        else counterEl.textContent = "Осталось слов: " + (st.total - st.hidden) + " из " + st.total;
+
+        var over = st.finished || st.allGone;
+        startBtn.textContent = over ? "Новый текст" : (st.playing ? "Пауза" : (st.hidden > 0 ? "Дальше" : "Старт"));
         startBtn.className = "btn small " + (st.playing ? "alt" : "gold");
         peekBtn.disabled = st.peeking || st.finished;
+        doneBtn.disabled = st.finished || st.hidden * 2 < st.total;
       }
 
-      load(deal());
+      load(deal(ctx.index));
       return {
         play: play,
         pause: pause,

@@ -115,6 +115,8 @@
 /* ---------- Исчезающий текст ---------- */
 .reading-card { background: #ffffff; color: #1d2540; border-radius: 16px; padding: 14px; }
 .reading-card .label { color: #5a6690; }
+/* на белой карточке светлые кнопки были бы не видны */
+.reading-card .btn.alt { background: #e6eaf7; color: #1d2540; }
 .reading-text {
   margin-top: 12px;
   line-height: 1.6;
@@ -189,6 +191,7 @@
 /* ---------- Три и два экрана: всё компактнее ---------- */
 .split-3 .phon-letter, .split-2 .phon-letter { width: 46px; height: 62px; font-size: 38px; border-radius: 12px; }
 .split-3 .phon-cut, .split-2 .phon-cut { font-size: 38px; }
+.split-3 .phon-letter.pickable, .split-2 .phon-letter.pickable { outline-width: 3px; outline-offset: -1px; }
 .split-3 .phon-word, .split-2 .phon-word { min-height: 72px; gap: 4px; }
 .split-3 .phon-prompt { font-size: 20px; }
 .split-3 .phon-sub { font-size: 17px; }
@@ -214,10 +217,26 @@
 }
 /* Невысокий экран (ноутбук 1366×768): клавиатура счёта ниже, чтобы всё помещалось */
 @media (max-height: 820px) {
-  .keypad { gap: 8px; }
-  .keypad .btn, .split-3 .keypad .btn { min-height: 50px; font-size: 26px; }
-  .big-question { margin: 6px 0 0; }
-  .counting-stage .feedback { min-height: 38px; padding: 4px; }
+  #topbar { padding-top: 6px; padding-bottom: 6px; }
+  .icon-btn { min-height: 46px; min-width: 46px; }
+  .app { padding-top: 10px; }
+  .split { margin-top: 10px; gap: 10px; }
+  .split-bar { padding: 8px 12px; gap: 6px 10px; }
+  .split-bar .row { gap: 6px 10px; }
+  .split-bar .seg { padding: 4px; gap: 5px; }
+  .split-bar .btn.small { min-height: 42px; font-size: 17px; padding: 4px 11px; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25); }
+  .split-bar .input { min-height: 42px; font-size: 18px; padding: 4px 10px; }
+  .player-head { padding: 5px 12px; font-size: 18px; }
+  .split-3 .reading-text { min-height: 150px; line-height: 1.45; }
+  .keypad { gap: 6px; }
+  .keypad .btn, .split-3 .keypad .btn { min-height: 44px; font-size: 24px; }
+  .big-question { margin: 4px 0 0; }
+  .split-3 .big-question { font-size: 46px; }
+  .answer-line { min-height: 30px; font-size: 24px; }
+  .counting-stage .feedback { min-height: 34px; padding: 2px; font-size: 22px; }
+  .counting-actions .btn.small { min-height: 40px; margin-top: 6px !important; }
+  .phon-row { padding: 3px 8px; }
+  .phon-sheet { gap: 4px; margin-top: 8px; }
 }
 @media (max-width: 700px) {
   .split-2, .split-3 { grid-template-columns: minmax(0, 1fr); }

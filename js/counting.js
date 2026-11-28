@@ -67,19 +67,23 @@
       work: "indiv",                     // "indiv" | "front"
       timerSec: 0,                       // 0 — без таймера
       questions: [],
-      deck: null
+      deck: null,
+      shown: {}                          // какой пример сейчас у какого игрока
     };
 
     // Колода примеров: общая на всех игроков, поэтому у соседей примеры разные
     function resetDeck() {
+      shared.shown = {};
       shared.questions = allQuestions(shared.kind, shared.tables, shared.comp);
       var name = "counting:" + shared.kind + ":" +
         (shared.kind === "comp" ? shared.comp : shared.tables.join(""));
       shared.deck = Core.deck(name, shared.questions.map(function (q) { return q.text; }));
     }
 
-    function deal() {
-      var text = shared.deck.next();
+    function deal(index) {
+      var busy = Object.keys(shared.shown).map(function (k) { return shared.shown[k]; });
+      var text = shared.deck.next(busy);
+      shared.shown[index] = text;
       for (var i = 0; i < shared.questions.length; i++) {
         if (shared.questions[i].text === text) return shared.questions[i];
       }
@@ -87,6 +91,7 @@
     }
 
     var split = Core.createSplit(root, buildPanel);
+    split.onRebuild = function () { shared.shown = {}; };
 
     function apply() {
       resetDeck();
@@ -224,7 +229,7 @@
 
       function nextQuestion() {
         clearTimeout(nextTimer);
-        st.q = deal();
+        st.q = deal(ctx.index);
         st.input = "";
         st.answered = false;
         st.firstTry = true;

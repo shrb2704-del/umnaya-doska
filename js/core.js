@@ -46,6 +46,26 @@
    * Поэтому касания считаем по каждому пальцу отдельно (pointer events),
    * а click оставляем для мыши и клавиатуры.
    */
+  var recentTaps = []; // недавние касания: {t, x, y}
+
+  // После касания браузер присылает ещё и click. Если обработчик уже
+  // перерисовал экран, этот click попал бы в НОВУЮ кнопку под пальцем
+  // и ответил бы за ученика. Такие click гасим здесь, до всех обработчиков.
+  if (typeof document !== "undefined") {
+    document.addEventListener("click", function (e) {
+      if (!e.isTrusted || e.detail === 0) return; // клавиатура и программные нажатия
+      var now = Date.now();
+      for (var i = 0; i < recentTaps.length; i++) {
+        var tp = recentTaps[i];
+        if (now - tp.t < 800 && Math.abs(e.clientX - tp.x) < 40 && Math.abs(e.clientY - tp.y) < 40) {
+          e.stopPropagation();
+          e.preventDefault();
+          return;
+        }
+      }
+    }, true);
+  }
+
   Core.tap = function (node, handler) {
     var touches = {};
     var lastTouchTap = 0;
@@ -61,7 +81,15 @@
       var dx = e.clientX - start.x, dy = e.clientY - start.y;
       if (dx * dx + dy * dy > 20 * 20) return; // палец уехал: это прокрутка
       lastTouchTap = Date.now();
-      handler(e);
+      var rec = { t: lastTouchTap, x: e.clientX, y: e.clientY };
+      recentTaps.push(rec);
+      if (recentTaps.length > 12) recentTaps.shift();
+      try {
+        handler(e);
+      } finally {
+        // обработчик мог надолго остановить страницу (окно подтверждения)
+        rec.t = lastTouchTap = Date.now();
+      }
     });
     node.addEventListener("pointercancel", function (e) { delete touches[e.pointerId]; });
     node.addEventListener("pointerleave", function (e) { delete touches[e.pointerId]; });
@@ -148,7 +176,12 @@
    *   var deck = Core.deck("phonetics", ["парус", "кошка"]);
    *   deck.next() → "кошка"
    */
+  var deckCache = {}; // имя → колода: живёт, даже если хранилище браузера недоступно
+
   Core.deck = function (name, ids) {
+    var sig = ids.join("\n");
+    if (deckCache[name] && deckCache[name].sig === sig) return deckCache[name].deck;
+
     var key = DECK_KEY + name;
     var left = [];
     var last = null;
@@ -156,7 +189,12 @@
     try {
       var saved = JSON.parse(safeGet(key, "null"));
       if (saved && Array.isArray(saved.left)) {
-        left = saved.left.filter(function (id) { return ids.indexOf(id) !== -1; });
+        var seen = {};
+        left = saved.left.filter(function (id) {
+          if (ids.indexOf(id) === -1 || seen[id]) return false; // чужое или дубль
+          seen[id] = true;
+          return true;
+        });
         last = saved.last;
       }
     } catch (e) {
@@ -177,16 +215,33 @@
       }
     }
 
-    return {
-      next: function () {
+    // Ближайшая к концу карта, которой нет в списке exclude
+    function pickIndex(exclude) {
+      for (var i = left.length - 1; i >= 0; i--) {
+        if (!exclude || exclude.indexOf(left[i]) === -1) return i;
+      }
+      return -1;
+    }
+
+    var deck = {
+      // exclude — задания, которые сейчас на экранах других игроков
+      next: function (exclude) {
         if (ids.length === 0) return null;
         if (left.length === 0) refill();
-        last = left.pop();
+        var idx = pickIndex(exclude);
+        if (idx === -1) {
+          refill();
+          idx = pickIndex(exclude);
+          if (idx === -1) idx = left.length - 1; // заданий меньше, чем игроков
+        }
+        last = left.splice(idx, 1)[0];
         save();
         return last;
       },
       size: function () { return ids.length; }
     };
+    deckCache[name] = { sig: sig, deck: deck };
+    return deck;
   };
 
   /* ---------- Звуки (WebAudio, без файлов) ---------- */
@@ -282,8 +337,8 @@
         var star = Core.el("div", { class: "fly-star", text: "★" });
         star.style.left = (from.left + from.width / 2 - 20) + "px";
         star.style.top = (from.top + from.height / 2 - 20) + "px";
-        star.style.setProperty("--dx", (to.left - from.left - from.width / 2) + "px");
-        star.style.setProperty("--dy", (to.top - from.top - from.height / 2) + "px");
+        star.style.setProperty("--dx", (to.left + to.width / 2 - from.left - from.width / 2) + "px");
+        star.style.setProperty("--dy", (to.top + to.height / 2 - from.top - from.height / 2) + "px");
         document.body.appendChild(star);
         setTimeout(function () { star.remove(); }, 950);
       } catch (e) { /* анимация не обязательна */ }
@@ -345,6 +400,7 @@
     var playersHost = Core.el("div", { class: "row" });
     var grid = Core.el("div", { class: "split" });
     var panels = [];
+    var scores = [0, 0, 0]; // звёзды игроков: живут, пока открыто задание
 
     root.appendChild(Core.el("div", { class: "card row split-bar" }, controls, playersHost));
     root.appendChild(grid);
@@ -377,15 +433,16 @@
       count: function () { return count; },
       // Все экраны: [{inst, index}] — чтобы, например, запустить всех разом
       instances: function () { return panels.map(function (p) { return p.inst; }); },
+      onRebuild: null, // задание сбрасывает здесь общее состояние раунда
       rebuild: function () {
         destroyPanels();
+        if (split.onRebuild) split.onRebuild();
         Core.clear(grid);
         grid.className = "split split-" + count;
         drawPlayersSwitch();
         for (var i = 0; i < count; i++) {
           (function (index) {
-            var score = 0;
-            var scoreEl = Core.el("span", { class: "player-score", text: "★ 0" });
+            var scoreEl = Core.el("span", { class: "player-score", text: "★ " + scores[index] });
             var body = Core.el("div", { class: "player-body" });
             var panel = Core.el("section", { class: "player player-" + (index + 1) + (count === 1 ? " solo" : "") },
               Core.el("header", { class: "player-head" },
@@ -400,15 +457,24 @@
               count: count,
               compact: count > 1,
               addStar: function (n, fromEl) {
-                score += n || 1;
-                scoreEl.textContent = "★ " + score;
+                scores[index] += n || 1;
+                scoreEl.textContent = "★ " + scores[index];
                 scoreEl.classList.remove("bump");
                 void scoreEl.offsetWidth;
                 scoreEl.classList.add("bump");
                 Core.addStar(n || 1, fromEl);
               }
             };
-            panels.push({ index: index, inst: buildPanel(body, ctx) || {} });
+            var inst = {};
+            try {
+              inst = buildPanel(body, ctx) || {};
+            } catch (err) {
+              // Сбой на одном экране не должен ломать соседние
+              if (window.console) console.error(err);
+              Core.clear(body);
+              body.appendChild(Core.el("p", { class: "lead", text: "Не удалось показать задание. Выберите другое." }));
+            }
+            panels.push({ index: index, inst: inst });
           })(i);
         }
       },
@@ -521,15 +587,18 @@
   }
 
   Core.toggleFullscreen = function () {
+    var failed = function () { Core.toast("Полный экран недоступен в этом браузере"); };
     try {
+      var result;
       if (isFullscreen()) {
-        (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        result = (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       } else {
         var node = document.documentElement;
-        (node.requestFullscreen || node.webkitRequestFullscreen).call(node);
+        result = (node.requestFullscreen || node.webkitRequestFullscreen).call(node);
       }
+      if (result && result.catch) result.catch(failed);
     } catch (e) {
-      Core.toast("Полный экран недоступен в этом браузере");
+      failed();
     }
   };
 
@@ -553,8 +622,15 @@
       getCtx(); // первое касание открывает звук (требование браузеров)
     });
     Core.tap(document.getElementById("btn-fullscreen"), function () { Core.toggleFullscreen(); });
-    document.addEventListener("fullscreenchange", function () {
-      document.body.classList.toggle("is-fullscreen", isFullscreen());
+    ["fullscreenchange", "webkitfullscreenchange"].forEach(function (name) {
+      document.addEventListener(name, function () {
+        document.body.classList.toggle("is-fullscreen", isFullscreen());
+      });
+    });
+    // Долгое касание на доске открывает меню браузера и мешает ученикам
+    document.addEventListener("contextmenu", function (e) {
+      var tag = e.target && e.target.tagName;
+      if (tag !== "INPUT" && tag !== "TEXTAREA") e.preventDefault();
     });
     window.addEventListener("hashchange", Core.route);
     Core.route();

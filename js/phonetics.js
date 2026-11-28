@@ -8,6 +8,7 @@
  *  - после ж, ш, ц: и → [ы], безударная е → [ы];
  *  - парные звонкие оглушаются на конце слова и перед глухими,
  *    парные глухие озвончаются перед б, г, д, ж, з.
+ *  - ь перед и, о даёт [й']: воробьи → [вараб'й'и], бульон → [бул'й'он].
  * Не учитываются: непроизносимые согласные (солнце), -тся/-ться,
  * «что», -ого/-его, сч/зч, удвоенные согласные.
  */
@@ -91,7 +92,9 @@
 
       if (isVowel(ch)) {
         // е, ё, ю, я в начале слова, после гласной и после ь/ъ дают два звука: [й'] + гласный
-        if (IOTATED.indexOf(ch) !== -1 && (i === 0 || isVowel(prev) || prev === "ь" || prev === "ъ")) {
+        var iot = IOTATED.indexOf(ch) !== -1 && (i === 0 || isVowel(prev) || prev === "ь" || prev === "ъ");
+        // разделительный ь перед и, о: воробьи, бульон
+        if (iot || ((ch === "и" || ch === "о") && prev === "ь")) {
           sounds.push(makeCons(i, ch, "й", true));
         }
         sounds.push({ li: i, letter: ch, kind: "vowel", sym: VOWEL_SOUND[ch],
@@ -171,8 +174,12 @@
     ];
   }
 
+  // Ударение ставим, если в слове больше одного слога
   function transcription(an) {
-    return an.sounds.map(function (s) { return s.symbol; }).join("");
+    var mark = an.vowelLetterIdx.length > 1;
+    return an.sounds.map(function (s) {
+      return s.symbol + (mark && s.stressed ? "\u0301" : "");
+    }).join("");
   }
 
   // Слова с ударением: stress — номер буквы с ударной гласной (счёт с нуля)
@@ -243,11 +250,16 @@
     var shared = {
       same: false,     // одно слово на всех или каждому своё
       common: null,    // общее слово (в том числе своё слово учителя)
-      finished: 0      // сколько игроков уже закончили общее слово
+      finished: 0,     // сколько игроков уже закончили общее слово
+      shown: {}        // какое слово сейчас у какого игрока
     };
+    var roundTimer = null;
 
-    function dealEntry() {
-      var w = deck.next();
+    // index — номер игрока: ему не достанется слово, которое сейчас у соседа
+    function dealEntry(index) {
+      var busy = Object.keys(shared.shown).map(function (k) { return shared.shown[k]; });
+      var w = deck.next(busy);
+      if (index !== undefined) shared.shown[index] = w;
       for (var i = 0; i < WORDS.length; i++) {
         if (WORDS[i].w === w) return { word: w, stress: WORDS[i].stress, custom: false };
       }
@@ -257,6 +269,12 @@
     var split = Core.createSplit(root, function (body, ctx) {
       return buildPanel(body, ctx);
     });
+
+    // Любая перерисовка экранов (в том числе смена их числа) — новый круг
+    split.onRebuild = function () {
+      shared.finished = 0;
+      shared.shown = {};
+    };
 
     var wordInput = el("input", { class: "input", type: "text", maxlength: "14", placeholder: "Своё слово", style: "width:200px" });
     var modeHost = el("div", {});
@@ -271,7 +289,9 @@
 
     // Новый круг: всем раздаём слова заново
     function newRound(customEntry) {
+      clearTimeout(roundTimer);
       shared.finished = 0;
+      shared.shown = {};
       shared.common = customEntry || (shared.same ? dealEntry() : null);
       drawMode();
       split.rebuild();
@@ -283,6 +303,8 @@
     split.controls.appendChild(el("button", { class: "btn alt small", text: "Разобрать", onclick: function () {
       var v = wordInput.value.trim().toLowerCase();
       if (!/^[а-яё]{1,14}$/.test(v)) { Core.toast("Введите слово русскими буквами (до 14 букв)"); return; }
+      if (analyze(v, null).sounds.length === 0) { Core.toast("В этом слове нет звуков"); return; }
+      wordInput.value = "";
       newRound({ word: v, stress: null, custom: true });
     } }));
 
@@ -386,6 +408,11 @@
         }
         if (st.phase === "sounds") {
           var s = st.an.sounds[st.soundIdx];
+          if (!s) {
+            prompt.textContent = "В этом слове нет звуков";
+            promptSub.textContent = "";
+            return;
+          }
           var q = questionsFor(s)[st.qIdx];
           prompt.textContent = "Звук [" + s.symbol + "] — выбери признак";
           promptSub.textContent = "Сейчас: " + q.hint + ".";
@@ -403,7 +430,7 @@
           promptSub.textContent = st.place === 1 ? "Первое место!" : st.place + "-е место. Ждём новое слово.";
         } else {
           promptSub.textContent = "";
-          choices.appendChild(el("button", { class: "btn gold", text: "Следующее слово", onclick: function () { start(dealEntry()); } }));
+          choices.appendChild(el("button", { class: "btn gold", text: "Следующее слово", onclick: function () { start(dealEntry(ctx.index)); } }));
         }
       }
 
@@ -448,17 +475,30 @@
           shared.finished++;
           st.place = shared.finished;
         }
-        var gained = st.mistakes === 0 ? 2 : 1;
-        Core.feedback(feedbackEl, true, "Молодец! +" + gained + " ★");
-        ctx.addStar(gained, feedbackEl);
+        // Без ошибок — 2 звезды, до трёх ошибок — 1, наугад — без звезды
+        var gained = st.mistakes === 0 ? 2 : (st.mistakes <= 3 ? 1 : 0);
+        if (gained > 0) {
+          Core.feedback(feedbackEl, true, "Молодец! +" + gained + " ★");
+          ctx.addStar(gained, feedbackEl);
+        } else {
+          Core.feedback(feedbackEl, true, "Готово. Много ошибок: в этот раз без звезды");
+        }
         draw();
+        // Общее слово разобрали все: через несколько секунд раздаём новое
+        if (shared.same && shared.common && !shared.common.custom && shared.finished >= split.count()) {
+          clearTimeout(roundTimer);
+          roundTimer = setTimeout(function () { newRound(null); }, 4000);
+        }
       }
 
-      start(shared.common || dealEntry());
+      start(shared.common || dealEntry(ctx.index));
       return {};
     }
 
-    cleanup = function () { split.destroy(); };
+    cleanup = function () {
+      clearTimeout(roundTimer);
+      split.destroy();
+    };
     newRound(null);
   }
 })();

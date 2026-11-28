@@ -18,12 +18,12 @@
 
   var ITEMS = [
     // жи-ши
-    mk("shi", "ж_раф", "и", ["и", "ы", "е"], SHI), mk("shi", "ш_шка", "и", ["и", "ы", "а"], SHI),
+    mk("shi", "ж_раф", "и", ["и", "ы", "е"], SHI), mk("shi", "ш_шка", "и", ["и", "ы", "е"], SHI),
     mk("shi", "ж_ть", "и", ["и", "ы", "е"], SHI), mk("shi", "ш_рокий", "и", ["и", "ы", "е"], SHI),
-    mk("shi", "маш_на", "и", ["и", "ы", "е"], SHI), mk("shi", "лыж_", "и", ["и", "ы", "е"], SHI),
+    mk("shi", "маш_на", "и", ["и", "ы", "е"], SHI), mk("shi", "лыж_", "и", ["и", "ы", "я"], SHI),
     mk("shi", "ш_на", "и", ["и", "ы", "е"], SHI), mk("shi", "ж_знь", "и", ["и", "ы", "е"], SHI),
-    mk("shi", "мыш_", "и", ["и", "ы", "е"], SHI), mk("shi", "пруж_на", "и", ["и", "ы", "е"], SHI),
-    mk("shi", "карандаш_", "и", ["и", "ы", "е"], SHI), mk("shi", "ёж_к", "и", ["и", "ы", "е"], SHI),
+    mk("shi", "мыш_", "и", ["и", "ы", "я"], SHI), mk("shi", "пруж_на", "и", ["и", "ы", "е"], SHI),
+    mk("shi", "карандаш_", "и", ["и", "ы", "я"], SHI), mk("shi", "ёж_к", "и", ["и", "ы", "е"], SHI),
     // ча-ща, чу-щу
     mk("shi", "ч_сы", "а", ["а", "я", "о"], CHA), mk("shi", "ч_ща", "а", ["а", "я", "о"], CHA),
     mk("shi", "ч_йка", "а", ["а", "я", "о"], CHA), mk("shi", "рощ_", "а", ["а", "я", "о"], CHA),
@@ -33,16 +33,16 @@
     mk("shi", "ч_гун", "у", ["у", "ю", "о"], CHU),
     // безударные гласные, проверяемые ударением
     mk("bezud", "л_сок", "е", ["е", "и", "я"], check("лес")), mk("bezud", "в_сна", "е", ["е", "и", "я"], check("вёсны")),
-    mk("bezud", "дер_во", "е", ["е", "и", "я"], check("деревья")), mk("bezud", "в_да", "о", ["о", "а", "у"], check("воды")),
-    mk("bezud", "тр_ва", "а", ["а", "о", "у"], check("травы")), mk("bezud", "г_ра", "о", ["о", "а", "у"], check("горы")),
-    mk("bezud", "з_ма", "и", ["и", "е", "я"], check("зимы")), mk("bezud", "р_ка", "е", ["е", "и", "я"], check("реки")),
-    mk("bezud", "с_сна", "о", ["о", "а", "у"], check("сосны")), mk("bezud", "з_мля", "е", ["е", "и", "я"], check("земли")),
-    mk("bezud", "ст_на", "е", ["е", "и", "я"], check("стены")), mk("bezud", "гр_бы", "и", ["и", "е", "я"], check("гриб")),
-    mk("bezud", "д_жди", "о", ["о", "а", "у"], check("дождь")), mk("bezud", "с_ды", "а", ["а", "о", "ы"], check("сад")),
-    mk("bezud", "м_ря", "о", ["о", "а", "у"], check("море")), mk("bezud", "п_сьмо", "и", ["и", "е", "я"], check("письма")),
-    mk("bezud", "п_тно", "я", ["я", "и", "е"], check("пятна")), mk("bezud", "ч_сло", "и", ["и", "е", "я"], check("числа")),
-    mk("bezud", "зв_зда", "е", ["е", "и", "я"], check("звёзды")), mk("bezud", "с_ва", "о", ["о", "а", "у"], check("совы")),
-    mk("bezud", "л_са", "и", ["и", "я", "ю"], check("лисы")),
+    mk("bezud", "дер_во", "е", ["е", "и", "я"], check("дере́вья")), mk("bezud", "в_да", "о", ["о", "а", "у"], check("во́ды")),
+    mk("bezud", "тр_ва", "а", ["а", "о", "у"], check("тра́вы")), mk("bezud", "г_ра", "о", ["о", "а", "у"], check("го́ры")),
+    mk("bezud", "з_ма", "и", ["и", "е", "я"], check("зи́мы")), mk("bezud", "р_ка", "е", ["е", "и", "я"], check("ре́ки")),
+    mk("bezud", "с_сна", "о", ["о", "а", "у"], check("со́сны")), mk("bezud", "з_мля", "е", ["е", "и", "я"], check("зе́мли")),
+    mk("bezud", "ст_на", "е", ["е", "и", "я"], check("сте́ны")), mk("bezud", "гр_бы", "и", ["и", "е", "я"], check("гриб")),
+    mk("bezud", "д_жди", "о", ["о", "а", "у"], check("дождь")), mk("bezud", "стр_на", "а", ["а", "о", "у"], check("стра́ны")),
+    mk("bezud", "м_ря", "о", ["о", "а", "у"], check("мо́ре")), mk("bezud", "п_сьмо", "и", ["и", "е", "я"], check("пи́сьма")),
+    mk("bezud", "п_тно", "я", ["я", "и", "е"], check("пя́тна")), mk("bezud", "ч_сло", "и", ["и", "е", "я"], check("чи́сла")),
+    mk("bezud", "зв_зда", "е", ["е", "и", "я"], check("звёзды")), mk("bezud", "с_ва", "о", ["о", "а", "у"], check("со́вы")),
+    mk("bezud", "л_са", "и", ["и", "я", "ю"], check("ли́сы")),
     // парные согласные
     mk("pair", "са_", "д", ["д", "т", "з"], check("сады")), mk("pair", "хле_", "б", ["б", "п", "д"], check("хлеба")),
     mk("pair", "гри_", "б", ["б", "п", "д"], check("грибы")), mk("pair", "дру_", "г", ["г", "к", "х"], check("друга")),
@@ -53,13 +53,13 @@
     mk("pair", "мор_", "ж", ["ж", "ш", "з"], check("моржи")), mk("pair", "арбу_", "з", ["з", "с", "ж"], check("арбузы")),
     mk("pair", "ска_ка", "з", ["з", "с", "ж"], check("сказочка")), mk("pair", "ло_ка", "ж", ["ж", "ш", "з"], check("ложечка")),
     mk("pair", "шу_ка", "б", ["б", "п", "в"], check("шубы")), mk("pair", "тра_ка", "в", ["в", "ф", "б"], check("трава")),
-    mk("pair", "ры_ка", "б", ["б", "п", "в"], check("рыба")),
+    mk("pair", "ры_ка", "б", ["б", "п", "д"], check("рыба")),
     // словарные слова
     mk("dict", "к_рандаш", "а", ["а", "о", "е"], dict("карандаш")), mk("dict", "ш_фёр", "о", ["о", "а", "е"], dict("шофёр")),
     mk("dict", "пр_здник", "а", ["а", "о", "е"], dict("праздник")), mk("dict", "к_пуста", "а", ["а", "о", "у"], dict("капуста")),
     mk("dict", "с_бака", "о", ["о", "а", "у"], dict("собака")), mk("dict", "в_рона", "о", ["о", "а", "у"], dict("ворона")),
     mk("dict", "к_рова", "о", ["о", "а", "у"], dict("корова")), mk("dict", "м_локо", "о", ["о", "а", "у"], dict("молоко")),
-    mk("dict", "м_роз", "о", ["о", "а", "у"], dict("мороз")), mk("dict", "п_нал", "е", ["е", "и", "я"], dict("пенал")),
+    mk("dict", "м_роз", "о", ["о", "а", "у"], dict("мороз")), mk("dict", "п_нал", "е", ["е", "я", "а"], dict("пенал")),
     mk("dict", "т_традь", "е", ["е", "и", "я"], dict("тетрадь")), mk("dict", "уч_тель", "и", ["и", "е", "я"], dict("учитель")),
     mk("dict", "уч_ник", "е", ["е", "и", "я"], dict("ученик")), mk("dict", "р_бята", "е", ["е", "и", "я"], dict("ребята")),
     mk("dict", "п_тух", "е", ["е", "и", "я"], dict("петух")), mk("dict", "м_дведь", "е", ["е", "и", "я"], dict("медведь")),
@@ -82,8 +82,8 @@
     { value: "dict", label: "Словарные" }
   ];
 
-  var VOWELS = "аоуыиеёюя";
-  var CONS = "бвгджзклмнпрстфхцчшщ";
+  var VOWELS = "аоуыэиеёюя";
+  var CONS = "бвгджзйклмнпрстфхцчшщ";
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = { ITEMS: ITEMS };
@@ -107,23 +107,28 @@
   });
 
   function renderSpelling(root) {
-    var shared = { group: "all", deck: null };
+    var shared = { group: "all", deck: null, shown: {} };
 
     function pool() {
       return shared.group === "all" ? ITEMS : ITEMS.filter(function (x) { return x.g === shared.group; });
     }
 
     function resetDeck() {
+      shared.shown = {};
       shared.deck = Core.deck("spelling:" + shared.group, pool().map(function (x) { return x.t; }));
     }
 
-    function deal() {
-      var t = shared.deck.next();
+    // Игроку не достанется слово, которое сейчас на экране у соседа
+    function deal(index) {
+      var busy = Object.keys(shared.shown).map(function (k) { return shared.shown[k]; });
+      var t = shared.deck.next(busy);
+      shared.shown[index] = t;
       for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].t === t) return ITEMS[i];
       return ITEMS[0];
     }
 
     var split = Core.createSplit(root, buildPanel);
+    split.onRebuild = function () { shared.shown = {}; };
 
     var groupHost = el("div", {});
     function drawGroups() {
@@ -157,7 +162,7 @@
       var item = mk("custom", t, a, opts, "Верная буква: «" + a + "».");
       cWord.value = "";
       cLetter.value = "";
-      split.instances().forEach(function (inst) { inst.show(item); });
+      split.instances().forEach(function (inst) { if (inst.show) inst.show(item); });
       Core.toast("Слово показано всем игрокам");
     }
 
@@ -185,7 +190,7 @@
         streakEl, wordEl, choicesEl, feedbackEl, ruleEl,
         el("div", { class: "row", style: "justify-content:center; margin-top:10px" },
           hintBtn,
-          el("button", { class: "btn alt small", text: "Другое слово", onclick: function () { st.streak = 0; show(deal()); } })
+          el("button", { class: "btn alt small", text: "Другое слово", onclick: function () { st.streak = 0; show(deal(ctx.index)); } })
         )
       ));
 
@@ -239,24 +244,31 @@
           var gap = wordEl.querySelector(".gap");
           if (gap) { gap.textContent = it.a; gap.className = "letter filled"; }
           btn.classList.add("ok-choice");
-          var gained = st.hintShown || st.mistakes > 0 ? 1 : 2;
-          Core.feedback(feedbackEl, true, "Верно! +" + gained + " ★");
-          ctx.addStar(gained, feedbackEl);
+          // С первого раза без подсказки — 2 звезды, с подсказкой или одной
+          // ошибкой — 1, перебором всех букв — без звезды
+          var gained = st.mistakes === 0 && !st.hintShown ? 2 : (st.mistakes <= 1 ? 1 : 0);
+          if (gained > 0) {
+            Core.feedback(feedbackEl, true, "Верно! +" + gained + " ★");
+            ctx.addStar(gained, feedbackEl);
+          } else {
+            Core.feedback(feedbackEl, true, "Верно. Запомни это слово");
+          }
           hintBtn.disabled = true;
           drawStreak();
-          nextTimer = setTimeout(function () { show(deal()); }, 1400);
+          nextTimer = setTimeout(function () { show(deal(ctx.index)); }, 1400);
         } else {
           st.mistakes++;
           st.streak = 0;
           drawStreak();
           btn.classList.add("bad-choice", "shake");
+          btn.disabled = true; // неверную букву второй раз не нажать
           setTimeout(function () { btn.classList.remove("shake"); }, 400);
           Core.feedback(feedbackEl, false, "Не та буква");
           if (!st.hintShown) showHint();
         }
       }
 
-      show(deal());
+      show(deal(ctx.index));
       return {
         show: show,
         destroy: function () { clearTimeout(nextTimer); }
