@@ -1,0 +1,290 @@
+/* ===== Стили модулей ===== */
+
+/* ---------- 1. Столбик ---------- */
+.arith-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+.board-card { overflow-x: auto; }
+.side { display: flex; flex-direction: column; gap: 10px; }
+.board-note { margin-top: 12px; color: var(--muted); font-size: 17px; }
+.hint-host:empty { display: none; }
+.hint-host { margin-top: 14px; }
+
+.keypad .wide { grid-column: 1 / span 3; min-height: 60px; font-size: 22px; }
+.keypad .btn.violet { font-size: 30px; }
+
+.arith-grid {
+  display: grid;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  min-width: 360px;
+  padding: 16px 12px;
+  border-radius: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 84px;
+  font-size: 56px;
+  font-weight: 800;
+  padding: 0;
+  line-height: 1;
+}
+.cell.place {
+  height: 34px;
+  font-size: 15px;
+  font-weight: 800;
+  border-radius: 10px;
+  margin: 0 4px 6px;
+  color: #0a1230;
+}
+.cell.place-0 { background: #ff7ac6; }
+.cell.place-1 { background: #5fe39a; }
+.cell.place-2 { background: #4da3ff; }
+.cell.place-3 { background: #ffd23f; }
+.cell.place-4 { background: #9b8cff; }
+.cell.carry { height: 52px; }
+.carry-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px solid currentColor;
+  font-size: 24px;
+  font-weight: 800;
+}
+.struck { text-decoration: line-through; text-decoration-thickness: 4px; opacity: 0.55; }
+.mark {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 22px;
+  font-weight: 800;
+  color: #e11d48;
+}
+.op { font-size: 56px; }
+.line {
+  height: 5px;
+  margin: 6px 0 10px;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0.85;
+}
+.cell.answer {
+  height: 92px;
+  border-radius: 16px;
+  border: 3px dashed #9aa6cf;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1d2540;
+  font-size: 52px;
+  cursor: pointer;
+  margin: 2px;
+  -webkit-tap-highlight-color: transparent;
+}
+.cell.answer.active { outline: 5px solid var(--accent); outline-offset: 2px; border-style: solid; }
+.cell.answer.bad { background: #ffe1e4; border-color: var(--bad); color: #b4002b; }
+.cell.answer.good { background: #d9fbe6; border-color: var(--ok); color: #0c6b34; }
+
+/* Тема «Тетрадь» */
+.theme-notebook {
+  background-color: #fffdf3;
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 45px, #cfe0f6 45px, #cfe0f6 46px);
+  color: #1d2a6b;
+  border-left: 4px solid #f08aa8;
+  font-family: "Segoe Print", "Comic Sans MS", "Segoe UI", cursive;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+.theme-notebook .cell.place { color: #1d2a6b; }
+.theme-notebook .carry-circle { color: #e11d48; }
+.theme-notebook .line { background: #1d2a6b; }
+.theme-notebook .cell.answer { background: #ffffff; color: #1d2a6b; }
+
+/* Тема «Космос» */
+.theme-space {
+  background:
+    radial-gradient(circle at 15% 20%, rgba(255, 255, 255, 0.5) 0 1px, transparent 2px),
+    radial-gradient(circle at 80% 35%, rgba(255, 255, 255, 0.45) 0 1px, transparent 2px),
+    radial-gradient(circle at 40% 80%, rgba(255, 255, 255, 0.4) 0 1px, transparent 2px),
+    linear-gradient(160deg, #1b2a6e, #0b1438);
+  color: #fff;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+}
+.theme-space .carry-circle { color: #ffd23f; box-shadow: 0 0 14px rgba(255, 210, 63, 0.6); }
+.theme-space .mark { color: #ff7a8a; }
+.theme-space .line { background: #ffd23f; }
+.theme-space .cell.answer { background: rgba(255, 255, 255, 0.1); color: #fff; border-color: rgba(255, 255, 255, 0.45); }
+.theme-space .cell.answer.active { outline-color: #ffd23f; }
+.theme-space .cell.place { color: #0a1230; }
+
+/* ---------- 2. Фонетический разбор ---------- */
+.phon-board { margin-top: 16px; }
+.phon-word {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 120px;
+}
+.phon-letter {
+  width: 74px;
+  height: 92px;
+  border: 0;
+  border-radius: 18px;
+  background: #ffffff;
+  color: #1d2540;
+  font-size: 60px;
+  font-weight: 800;
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.25);
+}
+.phon-letter.vowel { background: #ffe9a8; }
+.phon-letter.stressed { background: #ffd23f; }
+.phon-letter.pickable { outline: 4px dashed #ff7ac6; outline-offset: 3px; cursor: pointer; }
+.phon-letter:disabled { opacity: 1; box-shadow: 0 5px 0 rgba(0, 0, 0, 0.25); }
+.phon-cut { font-size: 60px; font-weight: 900; color: var(--accent); }
+.phon-sheet { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.phon-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.phon-row.active { background: rgba(255, 210, 63, 0.18); outline: 2px solid var(--accent); }
+.phon-letter-block {
+  width: 64px;
+  font-size: 34px;
+  font-weight: 800;
+  text-align: center;
+  background: #fff;
+  color: #1d2540;
+  border-radius: 12px;
+  padding: 2px 0;
+}
+.phon-arrow { font-size: 28px; color: var(--muted); }
+.phon-sound-block { min-width: 96px; font-size: 34px; font-weight: 800; color: #ffd23f; text-align: center; }
+.phon-sound-block.vowel { color: #5fe39a; }
+.phon-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.phon-chip { padding: 6px 12px; border-radius: 999px; font-size: 18px; font-weight: 700; color: #1d2540; }
+.c-type { background: #bfe9ff; }
+.c-stress { background: #ffd7a8; }
+.c-voice { background: #c9f7d9; }
+.c-pair { background: #e3d6ff; }
+.c-soft { background: #ffc9e6; }
+.phon-task {
+  margin-top: 16px;
+  padding: 18px;
+  border-radius: 24px;
+  background: #0b1740;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+}
+.phon-prompt { font-size: 28px; font-weight: 800; }
+.phon-sub { color: var(--accent); font-size: 22px; margin-top: 6px; }
+.phon-choices { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+.phon-choices .btn { min-width: 200px; }
+.phon-summary { min-height: 30px; }
+.phon-task .feedback { text-align: left; }
+
+/* ---------- 3. Исчезающий текст ---------- */
+.reading-card { background: #ffffff; color: #1d2540; }
+.reading-card .label { color: #5a6690; }
+.reading-text {
+  margin-top: 16px;
+  line-height: 1.7;
+  font-weight: 600;
+  font-size: 30px;
+  min-height: 200px;
+  word-wrap: break-word;
+}
+.rword {
+  display: inline;
+  transition: color 0.35s ease, border-color 0.35s ease;
+  border-bottom: 3px solid transparent;
+}
+.rword.gone {
+  color: transparent;
+  border-bottom: 3px dashed #9aa6cf;
+}
+.speed { width: 200px; accent-color: #ffd23f; }
+
+/* ---------- 4. Орфограммы ---------- */
+.spell-card { text-align: center; }
+.spell-word {
+  font-size: 84px;
+  font-weight: 800;
+  letter-spacing: 4px;
+  line-height: 1.2;
+  padding: 12px 0;
+}
+.spell-word .letter { display: inline-block; }
+.spell-word .letter.filled { color: #5fe39a; }
+.spell-word .gap {
+  display: inline-block;
+  min-width: 70px;
+  border-bottom: 7px solid var(--accent);
+  color: var(--accent);
+  text-align: center;
+}
+.spell-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 20px;
+}
+.letter-btn { min-width: 120px; min-height: 84px; font-size: 48px; }
+.ok-choice { background: var(--ok) !important; color: #fff !important; }
+.bad-choice { background: var(--bad) !important; color: #fff !important; }
+.shake { animation: shake 0.4s ease; }
+.spelling .hint-box { text-align: left; }
+
+/* ---------- 5. Устный счёт ---------- */
+.counting-controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.counting-stage { margin-top: 16px; text-align: center; min-height: 520px; }
+.counting-stage .keypad { margin: 0 auto; }
+.big-question {
+  font-size: 96px;
+  font-weight: 900;
+  margin: 18px 0 6px;
+  letter-spacing: 2px;
+  line-height: 1.1;
+}
+.answer-line { min-height: 40px; font-size: 30px; color: var(--muted); }
+.timer {
+  height: 16px;
+  margin: 6px auto 0;
+  max-width: 700px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.timer-fill { height: 100%; width: 100%; background: var(--green); transition: width 0.1s linear; }
+.timer-fill.low { background: var(--bad); }
+.counting-stage .feedback { min-height: 52px; }
+
+@media (max-width: 900px) {
+  .arith-main { grid-template-columns: minmax(0, 1fr); }
+  .big-question { font-size: 64px; }
+  .spell-word { font-size: 56px; }
+  .phon-letter { width: 58px; height: 74px; font-size: 46px; }
+  .reading-text { font-size: 24px; }
+}
+@media (max-width: 640px) {
+  .arith-grid { min-width: 0; width: 100%; }
+  .cell { font-size: 40px; height: 66px; }
+  .cell.answer { height: 72px; font-size: 40px; }
+  .cell.place { font-size: 12px; height: 28px; }
+  .big-question { font-size: 52px; }
+  .counting-stage { min-height: 0; }
+}
