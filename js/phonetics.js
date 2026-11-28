@@ -1,10 +1,15 @@
-/* ===== Модуль 2: Фонетический разбор =====
- * Разбор слова по буквам: ударение, слоги, звуки столбиком,
- * характеристика звуков (гласный/согласный, ударный/безударный,
- * звонкий/глухой, парный/непарный, твёрдый/мягкий). Можно ввести своё слово.
+/* ===== Фонетический разбор =====
+ * Разбор слова: ударение, слоги, звуки столбиком и их признаки
+ * (гласный/согласный, ударный/безударный, звонкий/глухой,
+ * парный/непарный, твёрдый/мягкий). До трёх учеников одновременно.
  *
- * Ограничение: разбор по буквам. Оглушение на конце слова и уподобление
- * (например, «сад» → [сат], «сказка» → [ск]) не учитываются.
+ * Транскрипция строится по школьным правилам:
+ *  - безударные о → [а], е и я → [и] (на конце слова е → [э], я → [а]);
+ *  - после ж, ш, ц: и → [ы], безударная е → [ы];
+ *  - парные звонкие оглушаются на конце слова и перед глухими,
+ *    парные глухие озвончаются перед б, г, д, ж, з.
+ * Не учитываются: непроизносимые согласные (солнце), -тся/-ться,
+ * «что», -ого/-его, сч/зч, удвоенные согласные.
  */
 (function () {
   "use strict";
@@ -14,54 +19,32 @@
                       "е": "э", "ё": "о", "ю": "у", "я": "а" };
   var IOTATED = "еёюя";
   var CONSONANTS = "бвгджзйклмнпрстфхцчшщ";
-  var VOICED = "бвгджзйлмнр";       // звонкие
-  var PAIRED_VOICE = "бвгджзпфктшс"; // парные по звонкости-глухости
-  var PAIRED_HARD = "бвгдзклмнпрстфх"; // парные по твёрдости-мягкости
+  var VOICED = "бвгджзйлмнр";          // звонкие
+  var PAIRED_VOICE = "бвгджзпфктшс";   // парные по звонкости-глухости
   var ALWAYS_HARD = "жшц";
   var ALWAYS_SOFT = "чщй";
+  var TO_VOICELESS = { "б": "п", "в": "ф", "г": "к", "д": "т", "ж": "ш", "з": "с" };
+  var TO_VOICED = { "п": "б", "ф": "в", "к": "г", "т": "д", "ш": "ж", "с": "з" };
+  var VOICING_TRIGGERS = "бгджз";      // перед ними глухой становится звонким
 
   function isVowel(ch) { return VOWEL_LETTERS.indexOf(ch) !== -1; }
   function isCons(ch) { return CONSONANTS.indexOf(ch) !== -1; }
 
-  /* ---------- Разбор слова (без DOM) ---------- */
+  /* ---------- Разбор слова (без DOM, проверяется в Node) ---------- */
 
-  // Возвращает { letters, sounds, syllables, cuts, vowelLetterIdx }
-  function analyze(raw) {
-    var word = String(raw).toLowerCase();
-    var letters = word.split("");
-    var sounds = [];
+  function makeCons(li, letter, sym, soft) {
+    return { li: li, letter: letter, kind: "cons", sym: sym, soft: soft, stressed: false };
+  }
 
-    for (var i = 0; i < letters.length; i++) {
-      var ch = letters[i];
-      var prev = i > 0 ? letters[i - 1] : "";
-      var next = i + 1 < letters.length ? letters[i + 1] : "";
+  function finishCons(s) {
+    s.voiced = VOICED.indexOf(s.sym) !== -1;
+    s.paired = PAIRED_VOICE.indexOf(s.sym) !== -1;
+    s.symbol = s.sym + (s.soft ? "'" : "");
+  }
 
-      if (ch === "ь" || ch === "ъ") continue; // знаки не дают звука
-
-      if (isVowel(ch)) {
-        // Йотированные е, ё, ю, я в начале, после гласной или после ь/ъ дают два звука: [й] + гласный
-        if (IOTATED.indexOf(ch) !== -1 && (i === 0 || isVowel(prev) || prev === "ь" || prev === "ъ")) {
-          // буква «ё» даёт звуки [й] и [о]: показываем оба в одной строке буквы
-          sounds.push(consonantSound(i, ch, "й", true));
-        }
-        sounds.push({
-          li: i, letter: ch, sym: VOWEL_SOUND[ch], kind: "vowel",
-          stressed: false, voiced: null, paired: null, soft: null, hardPaired: null
-        });
-        continue;
-      }
-
-      if (isCons(ch)) {
-        var softNext = (next === "ь") || (next !== "" && "еёюяи".indexOf(next) !== -1);
-        var soft;
-        if (ALWAYS_HARD.indexOf(ch) !== -1) soft = false;
-        else if (ALWAYS_SOFT.indexOf(ch) !== -1) soft = true;
-        else soft = softNext;
-        sounds.push(consonantSound(i, ch, ch, soft));
-      }
-    }
-
-    // Слоги: гласные — ядра слогов
+  // Слоги: каждая гласная — слог. Одна согласная между гласными уходит
+  // к следующему слогу, из нескольких первая остаётся с предыдущим.
+  function splitSyllables(letters) {
     var nuclei = [];
     for (var j = 0; j < letters.length; j++) if (isVowel(letters[j])) nuclei.push(j);
 
@@ -70,113 +53,176 @@
       var a = nuclei[k], b = nuclei[k + 1];
       var consPos = [];
       for (var m = a + 1; m < b; m++) if (isCons(letters[m])) consPos.push(m);
-      if (consPos.length === 0) cuts.push(b);
-      else if (consPos.length === 1) cuts.push(consPos[0]);
-      else cuts.push(consPos[0] + 1);
+      var cut;
+      if (consPos.length === 0) cut = b;
+      else if (consPos.length === 1) cut = consPos[0];
+      else cut = consPos[0] + 1;
+      // ь и ъ остаются со своей согласной: конь|ки
+      while (cut < b && (letters[cut] === "ь" || letters[cut] === "ъ")) cut++;
+      cuts.push(cut);
     }
 
     var syllables = [];
     var start = 0;
     cuts.forEach(function (c) {
-      syllables.push(word.slice(start, c));
+      syllables.push(letters.slice(start, c).join(""));
       start = c;
     });
-    syllables.push(word.slice(start));
+    syllables.push(letters.slice(start).join(""));
+    return { cuts: cuts, syllables: syllables, nuclei: nuclei };
+  }
 
+  /* Полный разбор. stressLi — номер буквы с ударной гласной (или null:
+   * тогда безударные гласные не меняются).
+   */
+  function analyze(raw, stressLi) {
+    var word = String(raw).toLowerCase();
+    var letters = word.split("");
+    var sounds = [];
+    var hasStress = stressLi !== null && stressLi !== undefined;
+    var i, s;
+
+    for (i = 0; i < letters.length; i++) {
+      var ch = letters[i];
+      var prev = i > 0 ? letters[i - 1] : "";
+      var next = i + 1 < letters.length ? letters[i + 1] : "";
+
+      if (ch === "ь" || ch === "ъ") continue; // знаки звука не дают
+
+      if (isVowel(ch)) {
+        // е, ё, ю, я в начале слова, после гласной и после ь/ъ дают два звука: [й'] + гласный
+        if (IOTATED.indexOf(ch) !== -1 && (i === 0 || isVowel(prev) || prev === "ь" || prev === "ъ")) {
+          sounds.push(makeCons(i, ch, "й", true));
+        }
+        sounds.push({ li: i, letter: ch, kind: "vowel", sym: VOWEL_SOUND[ch],
+                      stressed: hasStress && i === stressLi });
+        continue;
+      }
+
+      if (isCons(ch)) {
+        var soft;
+        if (ALWAYS_HARD.indexOf(ch) !== -1) soft = false;
+        else if (ALWAYS_SOFT.indexOf(ch) !== -1) soft = true;
+        else soft = next === "ь" || (next !== "" && "еёюяи".indexOf(next) !== -1);
+        sounds.push(makeCons(i, ch, ch, soft));
+      }
+    }
+
+    // Гласные: и → [ы] после ж, ш, ц; безударные о, е, я, а меняются
+    for (i = 0; i < sounds.length; i++) {
+      s = sounds[i];
+      if (s.kind !== "vowel") continue;
+      var before = i > 0 && sounds[i - 1].kind === "cons" ? sounds[i - 1].letter : "";
+      var afterHard = before !== "" && ALWAYS_HARD.indexOf(before) !== -1 && sounds[i - 1].sym !== "й";
+      var isLast = s.li === letters.length - 1;
+
+      if (s.letter === "и" && afterHard) s.sym = "ы";
+      if (!hasStress || s.stressed) continue;
+
+      if (s.letter === "о") s.sym = "а";
+      else if (s.letter === "е") s.sym = isLast ? "э" : (afterHard ? "ы" : "и");
+      else if (s.letter === "я") s.sym = isLast ? "а" : "и";
+      else if (s.letter === "а" && (before === "ч" || before === "щ") && s.li < stressLi) s.sym = "и";
+    }
+
+    // Согласные: оглушение и озвончение, идём с конца слова
+    for (i = sounds.length - 1; i >= 0; i--) {
+      s = sounds[i];
+      if (s.kind !== "cons") continue;
+      var nx = sounds[i + 1];
+      if (!nx) {
+        if (TO_VOICELESS[s.sym]) s.sym = TO_VOICELESS[s.sym];
+      } else if (nx.kind === "cons") {
+        var nextVoiced = VOICED.indexOf(nx.sym) !== -1;
+        if (!nextVoiced && TO_VOICELESS[s.sym]) s.sym = TO_VOICELESS[s.sym];
+        else if (VOICING_TRIGGERS.indexOf(nx.sym) !== -1 && TO_VOICED[s.sym]) s.sym = TO_VOICED[s.sym];
+      }
+    }
+
+    sounds.forEach(function (x) {
+      if (x.kind === "cons") finishCons(x);
+      else x.symbol = x.sym;
+    });
+
+    var syl = splitSyllables(letters);
     return {
       word: word,
       letters: letters,
       sounds: sounds,
-      cuts: cuts,
-      syllables: syllables,
-      vowelLetterIdx: nuclei
+      cuts: syl.cuts,
+      syllables: syl.syllables,
+      vowelLetterIdx: syl.nuclei
     };
-  }
-
-  // letter — буква в тексте, sym — звук (для ё это [й] из буквы ё)
-  function consonantSound(li, letter, sym, soft) {
-    var hardPaired = PAIRED_HARD.indexOf(sym) !== -1;
-    return {
-      li: li,
-      letter: letter,
-      sym: sym,
-      kind: "cons",
-      stressed: false,
-      voiced: VOICED.indexOf(sym) !== -1,
-      paired: PAIRED_VOICE.indexOf(sym) !== -1,
-      soft: soft,
-      hardPaired: hardPaired,
-      symbol: sym + (soft && hardPaired ? "'" : "")
-    };
-  }
-
-  // Ставит ударение по индексу буквы. Возвращает признак, что это гласная
-  function setStress(an, letterIdx) {
-    an.sounds.forEach(function (s) { s.stressed = false; });
-    var found = false;
-    an.sounds.forEach(function (s) {
-      if (s.kind === "vowel" && s.li === letterIdx) { s.stressed = true; found = true; }
-    });
-    return found;
   }
 
   // Какие признаки спрашивать у звука, по порядку
   function questionsFor(s) {
     if (s.kind === "vowel") {
       return [
-        { name: "гласный", opts: ["гласный", "согласный"], ans: "гласный", hint: "гласный или согласный" },
-        { name: "ударный", opts: ["ударный", "безударный"], ans: s.stressed ? "ударный" : "безударный", hint: "ударный или безударный" }
+        { opts: ["гласный", "согласный"], ans: "гласный", hint: "гласный или согласный" },
+        { opts: ["ударный", "безударный"], ans: s.stressed ? "ударный" : "безударный", hint: "ударный или безударный" }
       ];
     }
     return [
-      { name: "согласный", opts: ["гласный", "согласный"], ans: "согласный", hint: "гласный или согласный" },
-      { name: "звонкий", opts: ["звонкий", "глухой"], ans: s.voiced ? "звонкий" : "глухой", hint: "звонкий или глухой" },
-      { name: "парный", opts: ["парный", "непарный"], ans: s.paired ? "парный" : "непарный", hint: "парный или непарный" },
-      { name: "твёрдый", opts: ["твёрдый", "мягкий"], ans: s.soft ? "мягкий" : "твёрдый", hint: "твёрдый или мягкий" }
+      { opts: ["гласный", "согласный"], ans: "согласный", hint: "гласный или согласный" },
+      { opts: ["звонкий", "глухой"], ans: s.voiced ? "звонкий" : "глухой", hint: "звонкий или глухой" },
+      { opts: ["парный", "непарный"], ans: s.paired ? "парный" : "непарный", hint: "парный или непарный по звонкости" },
+      { opts: ["твёрдый", "мягкий"], ans: s.soft ? "мягкий" : "твёрдый", hint: "твёрдый или мягкий" }
     ];
   }
 
+  function transcription(an) {
+    return an.sounds.map(function (s) { return s.symbol; }).join("");
+  }
+
+  // Слова с ударением: stress — номер буквы с ударной гласной (счёт с нуля)
+  var WORDS = [
+    { w: "парус", stress: 1 }, { w: "кошка", stress: 1 }, { w: "лодка", stress: 1 },
+    { w: "собака", stress: 3 }, { w: "медведь", stress: 4 }, { w: "дерево", stress: 1 },
+    { w: "ёлка", stress: 0 }, { w: "мороз", stress: 3 }, { w: "окно", stress: 3 },
+    { w: "книга", stress: 2 }, { w: "школа", stress: 2 }, { w: "ветер", stress: 1 },
+    { w: "зима", stress: 3 }, { w: "лиса", stress: 3 }, { w: "вода", stress: 3 },
+    { w: "река", stress: 3 }, { w: "трава", stress: 4 }, { w: "сова", stress: 3 },
+    { w: "гриб", stress: 2 }, { w: "снег", stress: 2 }, { w: "дуб", stress: 1 },
+    { w: "сад", stress: 1 }, { w: "ёжик", stress: 0 }, { w: "яма", stress: 0 },
+    { w: "юла", stress: 2 }, { w: "мяч", stress: 1 }, { w: "чашка", stress: 1 },
+    { w: "щука", stress: 1 }, { w: "жираф", stress: 3 }, { w: "шишка", stress: 1 },
+    { w: "лыжи", stress: 1 }, { w: "ежи", stress: 2 }, { w: "коньки", stress: 5 },
+    { w: "письмо", stress: 5 }, { w: "день", stress: 1 }, { w: "пень", stress: 1 },
+    { w: "конь", stress: 1 }, { w: "соль", stress: 1 }, { w: "зуб", stress: 1 },
+    { w: "нож", stress: 1 }, { w: "глаз", stress: 2 }, { w: "сказка", stress: 2 },
+    { w: "ложка", stress: 1 }, { w: "травка", stress: 2 }, { w: "берёза", stress: 3 },
+    { w: "ворона", stress: 3 }, { w: "корова", stress: 3 }, { w: "заяц", stress: 1 },
+    { w: "пятно", stress: 4 }, { w: "часы", stress: 3 }, { w: "язык", stress: 2 },
+    { w: "поле", stress: 1 }, { w: "море", stress: 1 }, { w: "дыня", stress: 1 }
+  ];
+
   var Phon = {
     analyze: analyze,
-    setStress: setStress,
     questionsFor: questionsFor,
-    isVowel: isVowel,
-    isCons: isCons
+    transcription: transcription,
+    splitSyllables: splitSyllables,
+    WORDS: WORDS,
+    isVowel: isVowel
   };
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = Phon;
   }
 
-  /* ---------- Экран модуля ---------- */
+  /* ---------- Экран задания ---------- */
 
   if (typeof Core === "undefined") return;
 
   var el = Core.el;
   var cleanup = null;
 
-  // Слова с ударением: expected — индекс буквы с ударной гласной
-  var WORDS = [
-    { w: "парус", stress: 1 },
-    { w: "кошка", stress: 1 },
-    { w: "лодка", stress: 1 },
-    { w: "собака", stress: 3 },
-    { w: "медведь", stress: 4 },
-    { w: "дерево", stress: 1 },
-    { w: "ёлка", stress: 0 },
-    { w: "мороз", stress: 3 },
-    { w: "окно", stress: 3 },
-    { w: "книга", stress: 2 },
-    { w: "школа", stress: 2 },
-    { w: "ветер", stress: 1 }
-  ];
-
   Core.register({
     id: "phonetics",
     title: "Фонетический разбор",
     icon: "🔊",
     color: "linear-gradient(135deg, #ff7ac6, #9b8cff)",
-    sub: "Слог, ударение, звуки и их признаки. Можно ввести своё слово.",
+    sub: "Ударение, слоги, звуки и их признаки. Три ученика разбирают слова одновременно.",
     render: renderPhonetics,
     leave: function () {
       if (cleanup) cleanup();
@@ -184,258 +230,235 @@
     }
   });
 
+  function chipClass(text) {
+    if (text === "гласный" || text === "согласный") return "c-type";
+    if (text === "ударный" || text === "безударный") return "c-stress";
+    if (text === "звонкий" || text === "глухой") return "c-voice";
+    if (text === "парный" || text === "непарный") return "c-pair";
+    return "c-soft";
+  }
+
   function renderPhonetics(root) {
-    var st = {
-      entry: null,        // { word, stress (ожидаемый индекс буквы или null), custom }
-      an: null,
-      phase: "stress",    // "stress" | "sounds" | "done"
-      soundIdx: 0,
-      qIdx: 0,
-      mistakes: 0
+    var deck = Core.deck("phonetics", WORDS.map(function (x) { return x.w; }));
+    var shared = {
+      same: false,     // одно слово на всех или каждому своё
+      common: null,    // общее слово (в том числе своё слово учителя)
+      finished: 0      // сколько игроков уже закончили общее слово
     };
 
-    var wordLine = el("div", { class: "phon-word" });
-    var sheet = el("div", { class: "phon-sheet" });
-    var prompt = el("div", { class: "phon-prompt" });
-    var promptSub = el("div", { class: "phon-sub" });
-    var choices = el("div", { class: "phon-choices" });
-    var feedbackEl = el("div", { class: "feedback" });
-    var summary = el("div", { class: "phon-summary" });
-    var wordInput = el("input", { class: "input", type: "text", maxlength: "14", placeholder: "Своё слово", style: "width:220px" });
-    var listHost = el("div", { class: "row" });
-
-    root.appendChild(el("div", { class: "phon" },
-      el("div", { class: "card row" },
-        el("span", { class: "label", text: "Слово" }),
-        wordInput,
-        el("button", { class: "btn gold small", text: "Разобрать", onclick: function () {
-          var v = wordInput.value.trim().toLowerCase();
-          if (!/^[а-яё]{1,14}$/.test(v)) { Core.toast("Введите слово русскими буквами (до 14 букв)"); return; }
-          startWord({ word: v, stress: null, custom: true });
-        } }),
-        el("button", { class: "btn alt small", text: "Случайное", onclick: function () {
-          startWord(pickRandom());
-        } })
-      ),
-      el("div", { class: "card", style: "margin-top:16px" },
-        el("div", { class: "label", text: "Готовые слова" }),
-        el("div", { class: "row", style: "margin-top:10px" }, WORDS.map(function (it) {
-          return el("button", { class: "btn alt small", text: it.w, onclick: function () { startWord(it); } });
-        }))
-      ),
-      el("div", { class: "card phon-board", style: "margin-top:16px" },
-        wordLine,
-        el("div", { class: "row", style: "margin-top:6px" }, summary),
-        sheet
-      ),
-      el("div", { class: "phon-task" },
-        el("div", { class: "phon-task-head" }, prompt, promptSub),
-        choices,
-        feedbackEl
-      )
-    ));
-
-    function pickRandom() {
-      return WORDS[Math.floor(Math.random() * WORDS.length)];
+    function dealEntry() {
+      var w = deck.next();
+      for (var i = 0; i < WORDS.length; i++) {
+        if (WORDS[i].w === w) return { word: w, stress: WORDS[i].stress, custom: false };
+      }
+      return { word: w, stress: null, custom: true };
     }
 
-    /* --- Слово --- */
+    var split = Core.createSplit(root, function (body, ctx) {
+      return buildPanel(body, ctx);
+    });
 
-    function startWord(item) {
-      if (!item) return;
-      // Готовые слова хранятся как {w, stress}, своё слово — как {word, custom}
-      var entry = {
-        word: item.word || item.w,
-        stress: item.stress === undefined ? null : item.stress,
-        custom: !!item.custom
+    var wordInput = el("input", { class: "input", type: "text", maxlength: "14", placeholder: "Своё слово", style: "width:200px" });
+    var modeHost = el("div", {});
+
+    function drawMode() {
+      Core.clear(modeHost);
+      modeHost.appendChild(Core.seg([
+        { value: false, label: "Каждому своё слово" },
+        { value: true, label: "Одно слово на всех" }
+      ], shared.same, function (v) { shared.same = v; newRound(null); }));
+    }
+
+    // Новый круг: всем раздаём слова заново
+    function newRound(customEntry) {
+      shared.finished = 0;
+      shared.common = customEntry || (shared.same ? dealEntry() : null);
+      drawMode();
+      split.rebuild();
+    }
+
+    split.controls.appendChild(modeHost);
+    split.controls.appendChild(el("button", { class: "btn gold small", text: "Новые слова", onclick: function () { newRound(null); } }));
+    split.controls.appendChild(wordInput);
+    split.controls.appendChild(el("button", { class: "btn alt small", text: "Разобрать", onclick: function () {
+      var v = wordInput.value.trim().toLowerCase();
+      if (!/^[а-яё]{1,14}$/.test(v)) { Core.toast("Введите слово русскими буквами (до 14 букв)"); return; }
+      newRound({ word: v, stress: null, custom: true });
+    } }));
+
+    /* --- Экран одного игрока --- */
+
+    function buildPanel(body, ctx) {
+      var st = {
+        entry: null,
+        an: null,
+        phase: "stress",   // "stress" | "sounds" | "done"
+        soundIdx: 0,
+        qIdx: 0,
+        mistakes: 0,
+        place: 0
       };
-      var an = analyze(entry.word);
-      st.entry = entry;
-      st.an = an;
-      st.phase = "stress";
-      st.soundIdx = 0;
-      st.qIdx = 0;
-      st.mistakes = 0;
-      // Ударение ученик отмечает сам; для готовых слов оно известно заранее
-      Core.clearFeedback(feedbackEl);
-      draw();
-    }
 
-    function draw() {
-      drawWord();
-      drawSheet();
-      drawTask();
-      summary.textContent = "";
-      if (st.an) {
-        summary.appendChild(el("span", { class: "label",
-          text: "Букв: " + st.an.letters.length + ", звуков: " + st.an.sounds.length +
-                ", слогов: " + st.an.syllables.length }));
+      var wordLine = el("div", { class: "phon-word" });
+      var info = el("div", { class: "phon-info label" });
+      var sheet = el("div", { class: "phon-sheet" });
+      var prompt = el("div", { class: "phon-prompt" });
+      var promptSub = el("div", { class: "phon-sub" });
+      var choices = el("div", { class: "phon-choices" });
+      var feedbackEl = el("div", { class: "feedback" });
+
+      body.appendChild(el("div", { class: "phon" },
+        wordLine,
+        info,
+        el("div", { class: "phon-task" }, prompt, promptSub, choices, feedbackEl),
+        sheet
+      ));
+
+      function start(entry) {
+        st.entry = entry;
+        st.an = analyze(entry.word, null);
+        st.phase = st.an.vowelLetterIdx.length ? "stress" : "sounds";
+        st.soundIdx = 0;
+        st.qIdx = 0;
+        st.mistakes = 0;
+        st.place = 0;
+        Core.clearFeedback(feedbackEl);
+        draw();
       }
-    }
 
-    // Слово с буквами. В фазе ударения гласные нажимаются
-    function drawWord() {
-      Core.clear(wordLine);
-      if (!st.an) {
-        wordLine.appendChild(el("div", { class: "lead", text: "Выберите слово или введите своё." }));
-        return;
+      function draw() {
+        drawWord();
+        drawSheet();
+        drawTask();
+        var an = st.an;
+        info.textContent = "Букв: " + an.letters.length +
+          (st.phase === "stress" ? "" : ", звуков: " + an.sounds.length) +
+          ", слогов: " + an.vowelLetterIdx.length;
       }
-      var an = st.an;
-      var stressedLi = null;
-      an.sounds.forEach(function (s) { if (s.stressed) stressedLi = s.li; });
 
-      an.letters.forEach(function (ch, i) {
-        if (an.cuts.indexOf(i) !== -1) wordLine.appendChild(el("span", { class: "phon-cut", text: "|" }));
-        var isV = isVowel(ch);
-        var cls = "phon-letter" + (isV ? " vowel" : "") + (i === stressedLi ? " stressed" : "");
-        var text = ch + (i === stressedLi ? "́" : "");
-        var canPick = st.phase === "stress" && isV;
-        wordLine.appendChild(el("button", {
-          class: cls + (canPick ? " pickable" : ""),
-          text: text,
-          disabled: !canPick,
-          onclick: canPick ? function () { onStressPick(i); } : null
-        }));
-      });
-    }
+      // Слово по буквам. Пока ищем ударение, гласные нажимаются
+      function drawWord() {
+        Core.clear(wordLine);
+        var an = st.an;
+        var stressedLi = null;
+        an.sounds.forEach(function (s) { if (s.stressed) stressedLi = s.li; });
 
-    /* --- Звуки столбиком --- */
-
-    function drawSheet() {
-      Core.clear(sheet);
-      if (!st.an) return;
-      sheet.appendChild(el("div", { class: "label", text: "Звуки столбиком" }));
-      st.an.sounds.forEach(function (s, idx) {
-        var active = st.phase === "sounds" && idx === st.soundIdx;
-        // Сколько признаков уже записано в строку звука
-        var answered = st.phase === "done" || (st.phase === "sounds" && idx < st.soundIdx)
-          ? questionsFor(s).length
-          : (active ? st.qIdx : 0);
-        var row = el("div", { class: "phon-row" + (active ? " active" : "") + (answered > 0 && !active ? " done" : "") });
-        row.appendChild(el("div", { class: "phon-letter-block", text: s.letter }));
-        row.appendChild(el("div", { class: "phon-arrow", text: "→" }));
-        row.appendChild(el("div", { class: "phon-sound-block " + s.kind, text: "[" + (s.symbol || s.sym) + "]" }));
-        var chips = el("div", { class: "phon-chips" });
-        questionsFor(s).slice(0, answered).forEach(function (q) {
-          chips.appendChild(el("span", { class: "phon-chip " + chipClass(q.ans), text: q.ans }));
-        });
-        row.appendChild(chips);
-        sheet.appendChild(row);
-      });
-    }
-
-    function chipClass(text) {
-      if (text === "гласный" || text === "согласный") return "c-type";
-      if (text === "ударный" || text === "безударный") return "c-stress";
-      if (text === "звонкий" || text === "глухой") return "c-voice";
-      if (text === "парный" || text === "непарный") return "c-pair";
-      return "c-soft";
-    }
-
-    /* --- Задание --- */
-
-    function drawTask() {
-      Core.clear(choices);
-      if (!st.an) {
-        prompt.textContent = "Выберите слово, чтобы начать разбор";
-        promptSub.textContent = "";
-        return;
-      }
-      if (st.phase === "stress") {
-        prompt.textContent = "Найдите ударный гласный и нажмите на него в слове";
-        promptSub.textContent = st.entry.custom
-          ? "Слово своё: отметьте ударение любой гласной."
-          : "Ударение ставится на одну гласную букву.";
-        return;
-      }
-      if (st.phase === "sounds") {
-        var s = st.an.sounds[st.soundIdx];
-        var q = questionsFor(s)[st.qIdx];
-        prompt.textContent = "Нажми на признак звука [" + (s.symbol || s.sym) + "] — запись вылетит!";
-        promptSub.textContent = "Сейчас нужен признак: " + q.hint + ".";
-        q.opts.forEach(function (opt) {
-          choices.appendChild(el("button", {
-            class: "btn " + chipBtnClass(opt),
-            text: opt,
-            onclick: function () { onChoice(opt, q.ans); }
+        an.letters.forEach(function (ch, i) {
+          if (an.cuts.indexOf(i) !== -1) wordLine.appendChild(el("span", { class: "phon-cut", text: "|" }));
+          var canPick = st.phase === "stress" && isVowel(ch);
+          var cls = "phon-letter" + (isVowel(ch) ? " vowel" : "") +
+            (i === stressedLi ? " stressed" : "") + (canPick ? " pickable" : "");
+          wordLine.appendChild(el("button", {
+            class: cls,
+            text: ch + (i === stressedLi ? "́" : ""),
+            disabled: !canPick,
+            onclick: canPick ? function () { onStressPick(i); } : null
           }));
         });
-        return;
       }
-      // done
-      prompt.textContent = "Слово разобрано!";
-      promptSub.textContent = "[" + transcription(st.an) + "]";
-      choices.appendChild(el("button", { class: "btn gold", text: "Следующее слово", onclick: function () {
-        startWord(st.entry.custom ? pickRandom() : nextWord(st.entry));
-      } }));
-      choices.appendChild(el("button", { class: "btn alt", text: "Тот же разбор заново", onclick: function () {
-        startWord(st.entry);
-      } }));
-    }
 
-    function chipBtnClass(opt) {
-      return chipClass(opt) === "c-type" ? "alt" : (opt === "парный" || opt === "непарный" ? "violet" : "blue");
-    }
-
-    function transcription(an) {
-      return an.sounds.map(function (s) { return s.symbol || s.sym; }).join(" ");
-    }
-
-    function nextWord(entry) {
-      var i = -1;
-      WORDS.forEach(function (x, idx) { if (x.w === entry.word) i = idx; });
-      return WORDS[(i + 1) % WORDS.length];
-    }
-
-    /* --- Ответы --- */
-
-    function onStressPick(letterIdx) {
-      var entry = st.entry;
-      if (!entry.custom && entry.stress !== null && letterIdx !== entry.stress) {
-        st.mistakes++;
-        Core.feedback(feedbackEl, false, "Не то. Ударение в другой гласной");
-        return;
+      // Звуки столбиком: признаки появляются по мере ответов
+      function drawSheet() {
+        Core.clear(sheet);
+        if (st.phase === "stress") return;
+        st.an.sounds.forEach(function (s, idx) {
+          var active = st.phase === "sounds" && idx === st.soundIdx;
+          var qs = questionsFor(s);
+          var answered = st.phase === "done" || idx < st.soundIdx ? qs.length : (active ? st.qIdx : 0);
+          var row = el("div", { class: "phon-row" + (active ? " active" : "") });
+          row.appendChild(el("div", { class: "phon-letter-block", text: s.letter }));
+          row.appendChild(el("div", { class: "phon-sound-block " + s.kind, text: "[" + s.symbol + "]" }));
+          var chips = el("div", { class: "phon-chips" });
+          qs.slice(0, answered).forEach(function (q) {
+            chips.appendChild(el("span", { class: "phon-chip " + chipClass(q.ans), text: q.ans }));
+          });
+          row.appendChild(chips);
+          sheet.appendChild(row);
+        });
       }
-      setStress(st.an, letterIdx);
-      st.phase = "sounds";
-      st.soundIdx = 0;
-      st.qIdx = 0;
-      Core.feedback(feedbackEl, true, "Верно! Ударение найдено. Теперь звуки.");
-      draw();
-    }
 
-    function onChoice(picked, expected) {
-      if (picked !== expected) {
-        st.mistakes++;
-        Core.feedback(feedbackEl, false, "Попробуйте ещё");
-        return;
-      }
-      var s = st.an.sounds[st.soundIdx];
-      var qs = questionsFor(s);
-      st.qIdx++;
-      if (st.qIdx >= qs.length) {
-        // звук разобран полностью
-        st.qIdx = 0;
-        st.soundIdx++;
-        if (st.soundIdx >= st.an.sounds.length) {
-          finishWord();
+      function drawTask() {
+        Core.clear(choices);
+        if (st.phase === "stress") {
+          prompt.textContent = "Найди ударную гласную и нажми на неё";
+          promptSub.textContent = st.entry.custom ? "Своё слово: ударение не проверяется." : "";
           return;
         }
+        if (st.phase === "sounds") {
+          var s = st.an.sounds[st.soundIdx];
+          var q = questionsFor(s)[st.qIdx];
+          prompt.textContent = "Звук [" + s.symbol + "] — выбери признак";
+          promptSub.textContent = "Сейчас: " + q.hint + ".";
+          q.opts.forEach(function (opt) {
+            choices.appendChild(el("button", {
+              class: "btn chip-btn " + chipClass(opt),
+              text: opt,
+              onclick: function () { onChoice(opt, q.ans); }
+            }));
+          });
+          return;
+        }
+        prompt.textContent = "Слово разобрано: [" + transcription(st.an) + "]";
+        if (shared.common) {
+          promptSub.textContent = st.place === 1 ? "Первое место!" : st.place + "-е место. Ждём новое слово.";
+        } else {
+          promptSub.textContent = "";
+          choices.appendChild(el("button", { class: "btn gold", text: "Следующее слово", onclick: function () { start(dealEntry()); } }));
+        }
       }
-      Core.feedback(feedbackEl, true, "Запись вылетела!");
-      draw();
+
+      function onStressPick(letterIdx) {
+        var entry = st.entry;
+        if (!entry.custom && entry.stress !== null && letterIdx !== entry.stress) {
+          st.mistakes++;
+          Core.feedback(feedbackEl, false, "Ударение в другой гласной");
+          return;
+        }
+        st.an = analyze(entry.word, letterIdx);
+        st.phase = "sounds";
+        st.soundIdx = 0;
+        st.qIdx = 0;
+        Core.feedback(feedbackEl, true, "Верно! Теперь звуки.");
+        draw();
+      }
+
+      function onChoice(picked, expected) {
+        if (st.phase !== "sounds") return;
+        if (picked !== expected) {
+          st.mistakes++;
+          Core.feedback(feedbackEl, false, "Попробуй ещё");
+          return;
+        }
+        st.qIdx++;
+        if (st.qIdx >= questionsFor(st.an.sounds[st.soundIdx]).length) {
+          st.qIdx = 0;
+          st.soundIdx++;
+          if (st.soundIdx >= st.an.sounds.length) {
+            finishWord();
+            return;
+          }
+        }
+        Core.feedback(feedbackEl, true, "Верно!");
+        draw();
+      }
+
+      function finishWord() {
+        st.phase = "done";
+        if (shared.common) {
+          shared.finished++;
+          st.place = shared.finished;
+        }
+        var gained = st.mistakes === 0 ? 2 : 1;
+        Core.feedback(feedbackEl, true, "Молодец! +" + gained + " ★");
+        ctx.addStar(gained, feedbackEl);
+        draw();
+      }
+
+      start(shared.common || dealEntry());
+      return {};
     }
 
-    function finishWord() {
-      st.phase = "done";
-      var gained = st.mistakes === 0 ? 2 : 1;
-      Core.feedback(feedbackEl, true, "Молодцы! +" + gained + " ★");
-      Core.addStar(gained, feedbackEl);
-      draw();
-    }
-
-    /* --- Старт --- */
-
-    startWord(WORDS[0]);
+    cleanup = function () { split.destroy(); };
+    newRound(null);
   }
 })();

@@ -1,13 +1,15 @@
 /* ===== Умная доска: ядро приложения =====
- * Общие функции: навигация между модулями, звёзды за урок, звуки,
- * всплывающие сообщения, полноэкранный режим, помощники для DOM.
- * Никаких серверов и внешних библиотек: всё работает в браузере.
+ * Общие функции: навигация между заданиями, звёзды за урок, звуки,
+ * сообщения, полный экран, экраны игроков (до трёх учеников у доски),
+ * колоды без повторов. Сервер и внешние библиотеки не нужны.
  */
 (function () {
   "use strict";
 
   var STARS_KEY = "umnaya-doska:stars";
   var MUTE_KEY = "umnaya-doska:mute";
+  var PLAYERS_KEY = "umnaya-doska:players";
+  var DECK_KEY = "umnaya-doska:deck:";
 
   function safeGet(key, fallback) {
     try {
@@ -21,7 +23,7 @@
   function safeSet(key, value) {
     try {
       window.localStorage.setItem(key, value);
-    } catch (e) { /* хранилище недоступно: просто работаем без него */ }
+    } catch (e) { /* хранилище недоступно: работаем без него */ }
   }
 
   var modules = [];
@@ -29,8 +31,8 @@
   var muted = safeGet(MUTE_KEY, "0") === "1";
   var audioCtx = null;
 
-  // Звёзды за урок храним в sessionStorage: переживают обновление страницы,
-  // но сбрасываются при закрытии вкладки и кнопкой «Новый урок».
+  // Звёзды за урок: переживают обновление страницы, сбрасываются
+  // при закрытии вкладки и кнопкой «Новый урок».
   try {
     stars = parseInt(window.sessionStorage.getItem(STARS_KEY) || "0", 10) || 0;
   } catch (e) {
@@ -38,6 +40,36 @@
   }
 
   var Core = {};
+
+  /* ---------- Нажатия: несколько учеников одновременно ----------
+   * Обычный click браузер отменяет, если экрана касаются два пальца сразу.
+   * Поэтому касания считаем по каждому пальцу отдельно (pointer events),
+   * а click оставляем для мыши и клавиатуры.
+   */
+  Core.tap = function (node, handler) {
+    var touches = {};
+    var lastTouchTap = 0;
+
+    node.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse") return;
+      touches[e.pointerId] = { x: e.clientX, y: e.clientY };
+    });
+    node.addEventListener("pointerup", function (e) {
+      var start = touches[e.pointerId];
+      delete touches[e.pointerId];
+      if (!start || node.disabled) return;
+      var dx = e.clientX - start.x, dy = e.clientY - start.y;
+      if (dx * dx + dy * dy > 20 * 20) return; // палец уехал: это прокрутка
+      lastTouchTap = Date.now();
+      handler(e);
+    });
+    node.addEventListener("pointercancel", function (e) { delete touches[e.pointerId]; });
+    node.addEventListener("pointerleave", function (e) { delete touches[e.pointerId]; });
+    node.addEventListener("click", function (e) {
+      if (Date.now() - lastTouchTap < 700) return; // это касание уже обработано
+      handler(e);
+    });
+  };
 
   /* ---------- Помощники DOM ---------- */
 
@@ -50,16 +82,14 @@
       if (value === null || value === undefined || value === false) return;
       if (key === "class") node.className = value;
       else if (key === "style") node.setAttribute("style", value);
+      else if (key === "onclick") Core.tap(node, value);
       else if (key.indexOf("on") === 0) node.addEventListener(key.slice(2), value);
       else if (key === "text") node.textContent = value;
-      else if (key === "html") node.innerHTML = value;
       else if (key === "value") node.value = value;
       else node.setAttribute(key, value === true ? "" : value);
     });
     var children = Array.prototype.slice.call(arguments, 2);
-    children.forEach(function (child) {
-      appendChild(node, child);
-    });
+    children.forEach(function (child) { appendChild(node, child); });
     return node;
   };
 
@@ -78,7 +108,20 @@
     while (node.firstChild) node.removeChild(node.firstChild);
   };
 
-  /* ---------- Случайные числа и массивы ---------- */
+  // Переключатель из кнопок: items = [{value, label}]
+  Core.seg = function (items, current, onPick) {
+    var wrap = Core.el("div", { class: "seg" });
+    items.forEach(function (it) {
+      wrap.appendChild(Core.el("button", {
+        class: "btn small " + (current === it.value ? "gold active" : "alt"),
+        text: it.label,
+        onclick: function () { onPick(it.value); }
+      }));
+    });
+    return wrap;
+  };
+
+  /* ---------- Случайности ---------- */
 
   Core.randInt = function (min, max) {
     return min + Math.floor(Math.random() * (max - min + 1));
@@ -97,6 +140,53 @@
       a[j] = t;
     }
     return a;
+  };
+
+  /* Колода без повторов. Задания выдаются в случайном порядке и не
+   * повторяются, пока не закончится вся колода, в том числе после
+   * обновления страницы и на следующем уроке.
+   *   var deck = Core.deck("phonetics", ["парус", "кошка"]);
+   *   deck.next() → "кошка"
+   */
+  Core.deck = function (name, ids) {
+    var key = DECK_KEY + name;
+    var left = [];
+    var last = null;
+
+    try {
+      var saved = JSON.parse(safeGet(key, "null"));
+      if (saved && Array.isArray(saved.left)) {
+        left = saved.left.filter(function (id) { return ids.indexOf(id) !== -1; });
+        last = saved.last;
+      }
+    } catch (e) {
+      left = [];
+    }
+
+    function save() {
+      safeSet(key, JSON.stringify({ left: left, last: last }));
+    }
+
+    function refill() {
+      left = Core.shuffle(ids);
+      // Новая колода не начинается с того, чем закончилась прошлая
+      if (left.length > 1 && left[left.length - 1] === last) {
+        var t = left[0];
+        left[0] = left[left.length - 1];
+        left[left.length - 1] = t;
+      }
+    }
+
+    return {
+      next: function () {
+        if (ids.length === 0) return null;
+        if (left.length === 0) refill();
+        last = left.pop();
+        save();
+        return last;
+      },
+      size: function () { return ids.length; }
+    };
   };
 
   /* ---------- Звуки (WebAudio, без файлов) ---------- */
@@ -152,8 +242,6 @@
     } catch (e) { /* звук не обязателен */ }
   };
 
-  Core.isMuted = function () { return muted; };
-
   Core.toggleMute = function () {
     muted = !muted;
     safeSet(MUTE_KEY, muted ? "1" : "0");
@@ -174,9 +262,7 @@
     } catch (e) { /* без сохранения */ }
   }
 
-  Core.getStars = function () { return stars; };
-
-  // Звезда «летит» от элемента к счётчику звёзд
+  // Звезда «летит» от элемента к общему счётчику
   Core.addStar = function (count, fromEl) {
     var n = count || 1;
     stars += n;
@@ -196,8 +282,8 @@
         var star = Core.el("div", { class: "fly-star", text: "★" });
         star.style.left = (from.left + from.width / 2 - 20) + "px";
         star.style.top = (from.top + from.height / 2 - 20) + "px";
-        star.style.setProperty("--dx", (to.left - from.left) + "px");
-        star.style.setProperty("--dy", (to.top - from.top) + "px");
+        star.style.setProperty("--dx", (to.left - from.left - from.width / 2) + "px");
+        star.style.setProperty("--dy", (to.top - from.top - from.height / 2) + "px");
         document.body.appendChild(star);
         setTimeout(function () { star.remove(); }, 950);
       } catch (e) { /* анимация не обязательна */ }
@@ -221,7 +307,7 @@
     t.textContent = text;
     t.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 1800);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2000);
   };
 
   // Показывает текст в элементе «feedback» и играет звук
@@ -238,7 +324,101 @@
     node.textContent = "";
   };
 
-  /* ---------- Модули и навигация ---------- */
+  /* ---------- Экраны игроков ----------
+   * Делит задание на 1–3 одинаковых экрана, чтобы у доски одновременно
+   * работали до трёх учеников. Общие настройки задания лежат в split.controls.
+   *
+   *   var split = Core.createSplit(root, function (body, ctx) {
+   *     ... рисуем задание в body; ctx.addStar(1, el) даёт звезду игроку ...
+   *     return { destroy: function () {} };
+   *   });
+   *   split.rebuild();
+   */
+  var PLAYER_NAMES = ["Игрок 1", "Игрок 2", "Игрок 3"];
+
+  Core.createSplit = function (root, buildPanel) {
+    var saved = parseInt(safeGet(PLAYERS_KEY, ""), 10);
+    var count = saved >= 1 && saved <= 3 ? saved : 3;
+    if (window.innerWidth < 700) count = 1; // на телефоне три экрана не помещаются
+
+    var controls = Core.el("div", { class: "row grow" });
+    var playersHost = Core.el("div", { class: "row" });
+    var grid = Core.el("div", { class: "split" });
+    var panels = [];
+
+    root.appendChild(Core.el("div", { class: "card row split-bar" }, controls, playersHost));
+    root.appendChild(grid);
+
+    function drawPlayersSwitch() {
+      Core.clear(playersHost);
+      playersHost.appendChild(Core.el("span", { class: "label", text: "Экранов" }));
+      playersHost.appendChild(Core.seg([
+        { value: 1, label: "1" },
+        { value: 2, label: "2" },
+        { value: 3, label: "3" }
+      ], count, function (v) {
+        count = v;
+        safeSet(PLAYERS_KEY, String(v));
+        split.rebuild();
+      }));
+    }
+
+    function destroyPanels() {
+      panels.forEach(function (p) {
+        if (p.inst && p.inst.destroy) {
+          try { p.inst.destroy(); } catch (e) { /* ignore */ }
+        }
+      });
+      panels = [];
+    }
+
+    var split = {
+      controls: controls,
+      count: function () { return count; },
+      // Все экраны: [{inst, index}] — чтобы, например, запустить всех разом
+      instances: function () { return panels.map(function (p) { return p.inst; }); },
+      rebuild: function () {
+        destroyPanels();
+        Core.clear(grid);
+        grid.className = "split split-" + count;
+        drawPlayersSwitch();
+        for (var i = 0; i < count; i++) {
+          (function (index) {
+            var score = 0;
+            var scoreEl = Core.el("span", { class: "player-score", text: "★ 0" });
+            var body = Core.el("div", { class: "player-body" });
+            var panel = Core.el("section", { class: "player player-" + (index + 1) + (count === 1 ? " solo" : "") },
+              Core.el("header", { class: "player-head" },
+                Core.el("span", { class: "player-name", text: PLAYER_NAMES[index] }),
+                scoreEl
+              ),
+              body
+            );
+            grid.appendChild(panel);
+            var ctx = {
+              index: index,
+              count: count,
+              compact: count > 1,
+              addStar: function (n, fromEl) {
+                score += n || 1;
+                scoreEl.textContent = "★ " + score;
+                scoreEl.classList.remove("bump");
+                void scoreEl.offsetWidth;
+                scoreEl.classList.add("bump");
+                Core.addStar(n || 1, fromEl);
+              }
+            };
+            panels.push({ index: index, inst: buildPanel(body, ctx) || {} });
+          })(i);
+        }
+      },
+      destroy: destroyPanels
+    };
+
+    return split;
+  };
+
+  /* ---------- Задания и навигация ---------- */
 
   Core.register = function (mod) {
     modules.push(mod);
@@ -254,18 +434,12 @@
   };
 
   Core.open = function (id) {
-    if (!id) {
-      window.location.hash = "";
-      return;
-    }
-    window.location.hash = "#" + id;
+    window.location.hash = id ? "#" + id : "";
   };
 
   var currentModule = null;
 
-  Core.currentModule = function () { return currentModule; };
-
-  // Вызывается из app.js: отрисовывает экран по адресу
+  // Отрисовывает экран по адресу (#spelling и т. п.)
   Core.route = function () {
     var app = document.getElementById("app");
     var backBtn = document.getElementById("btn-back");
@@ -304,7 +478,7 @@
     }
   };
 
-  // Главный экран со списком модулей
+  // Главный экран со списком заданий
   Core.homeScreen = function () {
     var tiles = modules.map(function (mod) {
       return Core.el("button", {
@@ -319,7 +493,14 @@
     });
 
     return [
-      Core.el("p", { class: "lead", text: "Выберите задание. Звёзды копятся за правильные ответы в течение урока." }),
+      Core.el("div", { class: "home-brand" },
+        Core.el("img", { src: "img/logo.webp", width: "228", height: "256", alt: "" }),
+        Core.el("div", {},
+          Core.el("div", { class: "home-brand-name", text: "Империя Знаний" }),
+          Core.el("div", { class: "home-brand-sub", text: "Умная доска: тренажёры для начальной школы" })
+        )
+      ),
+      Core.el("p", { class: "lead", text: "Выберите задание. У доски могут работать сразу три ученика: у каждого свой экран." }),
       Core.el("div", { class: "tiles" }, tiles),
       Core.el("div", { class: "home-footer" },
         Core.el("button", { class: "btn alt small", text: "Новый урок (сбросить звёзды)", onclick: function () {
@@ -328,7 +509,7 @@
             Core.toast("Звёзды сброшены. Новый урок!");
           }
         } }),
-        Core.el("span", { text: "Работает без интернета. Можно открыть на интерактивной панели." })
+        Core.el("span", { text: "Работает без интернета. Задания каждый раз идут в новом порядке." })
       )
     ];
   };
@@ -344,8 +525,8 @@
       if (isFullscreen()) {
         (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       } else {
-        var el = document.documentElement;
-        (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+        var node = document.documentElement;
+        (node.requestFullscreen || node.webkitRequestFullscreen).call(node);
       }
     } catch (e) {
       Core.toast("Полный экран недоступен в этом браузере");
@@ -366,17 +547,12 @@
     renderStars();
     refreshSoundButton();
 
-    document.getElementById("btn-back").addEventListener("click", function () {
-      Core.open("");
-    });
-    document.getElementById("btn-sound").addEventListener("click", function () {
+    Core.tap(document.getElementById("btn-back"), function () { Core.open(""); });
+    Core.tap(document.getElementById("btn-sound"), function () {
       Core.toggleMute();
-      // Первое касание открывает аудио-контекст (требование браузеров)
-      getCtx();
+      getCtx(); // первое касание открывает звук (требование браузеров)
     });
-    document.getElementById("btn-fullscreen").addEventListener("click", function () {
-      Core.toggleFullscreen();
-    });
+    Core.tap(document.getElementById("btn-fullscreen"), function () { Core.toggleFullscreen(); });
     document.addEventListener("fullscreenchange", function () {
       document.body.classList.toggle("is-fullscreen", isFullscreen());
     });
@@ -386,7 +562,7 @@
 
   if (typeof window !== "undefined") window.Core = Core;
 
-  // Для проверок в Node: чистые функции доступны через module.exports
+  // Для проверок в Node
   if (typeof module !== "undefined" && module.exports) {
     module.exports = Core;
   }
