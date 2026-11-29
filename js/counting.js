@@ -1,5 +1,6 @@
 /* ===== Устный счёт и таблица умножения =====
- * Быстрая разминка: умножение, деление, состав числа.
+ * Быстрая разминка: умножение, деление, пропущенное число, состав числа,
+ * сложение и вычитание в пределах 20 и 100.
  * До трёх учеников одновременно, у каждого своя клавиатура и свои примеры.
  * Примеры не повторяются, пока не кончатся все возможные.
  * Режим «Фронтально»: учитель показывает пример, класс отвечает вслух.
@@ -22,6 +23,39 @@
       tables.forEach(function (tt) {
         for (f = 2; f <= 10; f++) list.push({ text: (tt * f) + " : " + tt, answer: f });
       });
+    } else if (kind === "miss") {
+      // Пропущенное число: ? × 7 = 42, 6 × ? = 42, 42 : ? = 6, ? : 7 = 6
+      tables.forEach(function (tt) {
+        for (f = 2; f <= 10; f++) {
+          var p = tt * f;
+          list.push({ text: "? × " + tt + " = " + p, answer: f, full: true });
+          list.push({ text: tt + " × ? = " + p, answer: f, full: true });
+          list.push({ text: p + " : ? = " + f, answer: tt, full: true });
+          list.push({ text: "? : " + tt + " = " + f, answer: p, full: true });
+        }
+      });
+    } else if (kind === "add20") {
+      // Сложение и вычитание в пределах 20
+      var a, b;
+      for (a = 1; a <= 19; a++) {
+        for (b = 1; a + b <= 20; b++) list.push({ text: a + " + " + b, answer: a + b });
+      }
+      for (a = 2; a <= 20; a++) {
+        for (b = 1; b < a; b++) list.push({ text: a + " − " + b, answer: a - b });
+      }
+    } else if (kind === "add100") {
+      // В пределах 100: двузначное ± однозначное и ± круглые десятки
+      var x, y;
+      for (x = 11; x <= 99; x++) {
+        for (y = 2; y <= 9; y++) {
+          if (x + y <= 100) list.push({ text: x + " + " + y, answer: x + y });
+          if (x - y >= 1) list.push({ text: x + " − " + y, answer: x - y });
+        }
+        for (y = 10; y <= 90; y += 10) {
+          if (x + y <= 100) list.push({ text: x + " + " + y, answer: x + y });
+          if (x - y >= 1) list.push({ text: x + " − " + y, answer: x - y });
+        }
+      }
     } else {
       // Состав числа: a + ? = N и ? + a = N
       for (part = 0; part <= comp; part++) {
@@ -51,7 +85,7 @@
     title: "Устный счёт и таблица умножения",
     icon: "✖️",
     color: "linear-gradient(135deg, #ff9f43, #ff5d6c)",
-    sub: "Умножение, деление и состав числа. Три ученика считают одновременно.",
+    sub: "Таблица умножения, деление, состав числа, счёт до 20 и до 100. Три ученика одновременно.",
     render: renderCounting,
     leave: function () {
       if (cleanup) cleanup();
@@ -61,7 +95,7 @@
 
   function renderCounting(root) {
     var shared = {
-      kind: "mul",                       // "mul" | "div" | "comp"
+      kind: "mul",                       // "mul" | "div" | "miss" | "comp" | "add20" | "add100"
       tables: [2, 3, 4, 5, 6, 7, 8, 9],
       comp: 10,                          // 10 или 20
       work: "indiv",                     // "indiv" | "front"
@@ -76,7 +110,7 @@
       shared.shown = {};
       shared.questions = allQuestions(shared.kind, shared.tables, shared.comp);
       var name = "counting:" + shared.kind + ":" +
-        (shared.kind === "comp" ? shared.comp : shared.tables.join(""));
+        (shared.kind === "comp" ? shared.comp : (usesTables() ? shared.tables.join("") : "all"));
       shared.deck = Core.deck(name, shared.questions.map(function (q) { return q.text; }));
     }
 
@@ -88,6 +122,10 @@
         if (shared.questions[i].text === text) return shared.questions[i];
       }
       return shared.questions[0];
+    }
+
+    function usesTables() {
+      return shared.kind === "mul" || shared.kind === "div" || shared.kind === "miss";
     }
 
     var split = Core.createSplit(root, buildPanel);
@@ -105,10 +143,13 @@
       c.appendChild(Core.seg([
         { value: "mul", label: "Умножение" },
         { value: "div", label: "Деление" },
-        { value: "comp", label: "Состав числа" }
+        { value: "miss", label: "Пропущенное число" },
+        { value: "comp", label: "Состав числа" },
+        { value: "add20", label: "± до 20" },
+        { value: "add100", label: "± до 100" }
       ], shared.kind, function (v) { shared.kind = v; apply(); }));
 
-      if (shared.kind !== "comp") {
+      if (usesTables()) {
         c.appendChild(el("span", { class: "label", text: "Таблицы" }));
         var tb = el("div", { class: "seg" });
         [2, 3, 4, 5, 6, 7, 8, 9].forEach(function (t) {
@@ -127,7 +168,7 @@
           }));
         });
         c.appendChild(tb);
-      } else {
+      } else if (shared.kind === "comp") {
         c.appendChild(el("span", { class: "label", text: "Число" }));
         c.appendChild(Core.seg([
           { value: 10, label: "10" },
