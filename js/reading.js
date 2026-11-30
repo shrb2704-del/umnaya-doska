@@ -68,8 +68,9 @@
   Core.register({
     id: "reading",
     title: "Исчезающий текст",
-    icon: "📖",
-    color: "linear-gradient(135deg, #ffd23f, #ff9f43)",
+    icon: "reading",
+    stat: { value: TEXTS.length, forms: ["текст", "текста", "текстов"], label: "для чтения" },
+    color: "linear-gradient(135deg, #ffb547, #ff6f91)",
     sub: "Читай быстро: слова исчезают. Три ученика читают свои тексты одновременно.",
     render: renderReading,
     leave: function () {

@@ -544,38 +544,127 @@
     }
   };
 
-  // Главный экран со списком заданий
+  /* ---------- Иконки (свои, без внешних файлов) ---------- */
+
+  var ICONS = {
+    phonetics: '<path d="M4 18 8.5 6h1L14 18"/><path d="M5.6 14h6.8"/><path d="M17 9a4 4 0 0 1 0 6"/><path d="M19.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+    reading: '<path d="M2 5.5C4.5 4 8 4 12 6c4-2 7.5-2 10-.5V19c-2.5-1.5-6-1.5-10 .5-4-2-7.5-2-10-.5Z"/><path d="M12 6v13.5"/>',
+    spelling: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m14.5 7.5 3 3"/>',
+    counting: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 7.5h8"/><path d="m8.5 12.5 3 3m0-3-3 3"/><path d="M14 14h3"/><path d="M15.5 12.5v3"/>',
+    players: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2A4.5 4.5 0 0 1 21 18.5"/>',
+    shuffle: '<path d="M3 7h3.5c2 0 3.2 1 4.3 2.7l2.4 4.6C14.3 16 15.5 17 17.5 17H21"/><path d="M3 17h3.5c1.3 0 2.3-.5 3.1-1.3"/><path d="M14.4 8.3C15.2 7.5 16.2 7 17.5 7H21"/><path d="m18 4 3 3-3 3"/><path d="m18 14 3 3-3 3"/>',
+    shield: '<path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6Z"/><path d="m9 12 2 2 4-4"/>',
+    star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9Z"/>',
+    arrow: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
+    sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m6 6 2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>'
+  };
+
+  // Иконка-SVG; разметка берётся только из ICONS выше
+  Core.icon = function (name) {
+    var span = document.createElement("span");
+    span.className = "icon";
+    span.setAttribute("aria-hidden", "true");
+    span.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+      'stroke-linecap="round" stroke-linejoin="round">' + (ICONS[name] || ICONS.star) + "</svg>";
+    return span;
+  };
+
+  // Склонение: Core.plural(173, ["слово", "слова", "слов"]) → "слова"
+  Core.plural = function (n, forms) {
+    var m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return forms[0];
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return forms[1];
+    return forms[2];
+  };
+
+  function newLesson() {
+    if (window.confirm("Сбросить звёзды и начать новый урок?")) {
+      Core.resetStars();
+      Core.toast("Звёзды сброшены. Новый урок!");
+    }
+  }
+
+  // Главный экран: приветствие, особенности, цифры и задания
   Core.homeScreen = function () {
-    var tiles = modules.map(function (mod) {
-      return Core.el("button", {
+    var el = Core.el;
+
+    var tilesBox = el("div", { class: "tiles", id: "tasks" }, modules.map(function (mod) {
+      return el("button", {
         class: "tile",
-        style: "background:" + mod.color,
+        style: "--tile-grad:" + mod.color,
         onclick: function () { Core.open(mod.id); }
       },
-        Core.el("div", { class: "tile-icon", text: mod.icon }),
-        Core.el("div", { class: "tile-title", text: mod.title }),
-        Core.el("div", { class: "tile-sub", text: mod.sub })
+        el("span", { class: "tile-icon" }, Core.icon(mod.icon)),
+        el("span", { class: "tile-title", text: mod.title }),
+        el("span", { class: "tile-sub", text: mod.sub }),
+        el("span", { class: "tile-go" }, "Открыть", Core.icon("arrow"))
       );
-    });
+    }));
 
-    return [
-      Core.el("div", { class: "home-brand" },
-        Core.el("img", { src: "img/logo.webp", width: "228", height: "256", alt: "" }),
-        Core.el("div", {},
-          Core.el("div", { class: "home-brand-name", text: "Империя Знаний" }),
-          Core.el("div", { class: "home-brand-sub", text: "Умная доска: тренажёры для начальной школы" })
+    function feature(icon, title, sub) {
+      return el("div", { class: "feature" },
+        el("span", { class: "feature-icon" }, Core.icon(icon)),
+        el("div", {},
+          el("div", { class: "feature-title", text: title }),
+          el("div", { class: "feature-sub", text: sub })
+        )
+      );
+    }
+
+    var hero = el("section", { class: "hero glass" },
+      el("div", { class: "hero-text" },
+        el("span", { class: "pill-badge" }, Core.icon("sparkle"), "Империя Знаний · умная доска"),
+        el("h1", { class: "hero-title" },
+          "Читай.", el("br"), "Считай.", el("br"),
+          el("span", { class: "grad-text", text: "Побеждай." })
+        ),
+        el("p", { class: "hero-sub", text: "Тренажёры для начальной школы на интерактивной доске. " +
+          "У доски работают до трёх учеников сразу, а задания каждый раз новые." }),
+        el("div", { class: "hero-cta" },
+          el("button", { class: "btn gold", onclick: function () {
+            var t = document.getElementById("tasks");
+            if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+          } }, "Выбрать задание", Core.icon("arrow")),
+          el("button", { class: "btn alt", onclick: newLesson }, Core.icon("star"), "Новый урок")
+        ),
+        el("div", { class: "features glass" },
+          feature("players", "Три ученика", "у каждого свой экран"),
+          feature("shuffle", "Без повторов", "задания каждый раз новые"),
+          feature("shield", "Без интернета", "можно открыть файлом")
         )
       ),
-      Core.el("p", { class: "lead", text: "Выберите задание. У доски могут работать сразу три ученика: у каждого свой экран." }),
-      Core.el("div", { class: "tiles" }, tiles),
-      Core.el("div", { class: "home-footer" },
-        Core.el("button", { class: "btn alt small", text: "Новый урок (сбросить звёзды)", onclick: function () {
-          if (window.confirm("Сбросить звёзды и начать новый урок?")) {
-            Core.resetStars();
-            Core.toast("Звёзды сброшены. Новый урок!");
-          }
-        } }),
-        Core.el("span", { text: "Работает без интернета. Задания каждый раз идут в новом порядке." })
+      el("div", { class: "hero-art", "aria-hidden": "true" },
+        el("div", { class: "orb" },
+          el("div", { class: "orb-ring" }),
+          el("div", { class: "orb-ring r2" }),
+          el("img", { class: "orb-logo", src: "img/logo.webp", width: "228", height: "256", alt: "" })
+        ),
+        el("span", { class: "float-chip c1", text: "А" }),
+        el("span", { class: "float-chip c2", text: "7" }),
+        el("span", { class: "float-chip c3", text: "Ё" }),
+        el("span", { class: "float-chip c4", text: "×" }),
+        el("span", { class: "float-chip c5", text: "Б" })
+      )
+    );
+
+    var stats = el("div", { class: "stats glass" }, modules.filter(function (m) { return m.stat; }).map(function (mod) {
+      var n = mod.stat.value;
+      return el("div", { class: "stat" },
+        el("span", { class: "stat-icon", style: "background:" + mod.color }, Core.icon(mod.icon)),
+        el("div", {},
+          el("div", { class: "stat-value", text: String(n) }),
+          el("div", { class: "stat-label", text: Core.plural(n, mod.stat.forms) + " " + mod.stat.label })
+        )
+      );
+    }));
+
+    return [
+      hero,
+      stats,
+      el("h2", { class: "section-title", text: "Задания" }),
+      tilesBox,
+      el("div", { class: "home-footer" },
+        el("span", { text: "Звёзды копятся за правильные ответы в течение урока." })
       )
     ];
   };

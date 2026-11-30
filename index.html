@@ -6,10 +6,21 @@
   <meta name="description" content="Умная доска «Империя Знаний» — интерактивные тренажёры для начальной школы">
   <title>Умная доска · Империя Знаний</title>
   <link rel="icon" type="image/webp" href="img/logo.webp">
-  <link rel="stylesheet" href="css/styles.css?v=5">
-  <link rel="stylesheet" href="css/modules.css?v=5">
+  <!-- Шрифты: если интернета нет, браузер возьмёт системные -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Nunito:wght@600;700;800;900&display=swap">
+  <link rel="stylesheet" href="css/styles.css?v=6">
+  <link rel="stylesheet" href="css/modules.css?v=6">
 </head>
 <body>
+  <!-- Фон: лучи света, пятна и пузырьки (только украшение) -->
+  <div class="ocean" aria-hidden="true">
+    <div class="rays"></div>
+    <div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div>
+    <div class="bubbles"><span style="--x:21%;--s:12px;--t:26s;--d:-20s"></span><span style="--x:11%;--s:8px;--t:17s;--d:-11s"></span><span style="--x:9%;--s:18px;--t:30s;--d:-6s"></span><span style="--x:13%;--s:8px;--t:27s;--d:-13s"></span><span style="--x:32%;--s:8px;--t:16s;--d:-17s"></span><span style="--x:9%;--s:14px;--t:17s;--d:-7s"></span><span style="--x:82%;--s:22px;--t:15s;--d:-18s"></span><span style="--x:52%;--s:18px;--t:15s;--d:-7s"></span><span style="--x:73%;--s:8px;--t:18s;--d:-9s"></span><span style="--x:20%;--s:14px;--t:17s;--d:-18s"></span><span style="--x:73%;--s:12px;--t:19s;--d:-3s"></span><span style="--x:75%;--s:18px;--t:20s;--d:-11s"></span><span style="--x:72%;--s:8px;--t:16s;--d:-18s"></span><span style="--x:81%;--s:8px;--t:20s;--d:-15s"></span></div>
+  </div>
+
   <header id="topbar">
     <button id="btn-back" class="icon-btn hidden" aria-label="Назад">&#8592; Назад</button>
     <img class="topbar-logo" src="img/logo.webp" width="228" height="256" alt="Империя Знаний">
@@ -27,11 +38,11 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/core.js?v=5"></script>
-  <script src="js/phonetics.js?v=5"></script>
-  <script src="js/reading.js?v=5"></script>
-  <script src="js/spelling.js?v=5"></script>
-  <script src="js/counting.js?v=5"></script>
-  <script src="js/app.js?v=5"></script>
+  <script src="js/core.js?v=6"></script>
+  <script src="js/phonetics.js?v=6"></script>
+  <script src="js/reading.js?v=6"></script>
+  <script src="js/spelling.js?v=6"></script>
+  <script src="js/counting.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>

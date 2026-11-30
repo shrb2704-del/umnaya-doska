@@ -165,8 +165,9 @@
   Core.register({
     id: "spelling",
     title: "Словарные слова и орфограммы",
-    icon: "✏️",
-    color: "linear-gradient(135deg, #9b8cff, #4da3ff)",
+    icon: "spelling",
+    stat: { value: ITEMS.length, forms: ["слово", "слова", "слов"], label: "с орфограммами" },
+    color: "linear-gradient(135deg, #8b5cf6, #3aa8ff)",
     sub: "Вставь пропущенную букву. Правила-подсказки, счёт правильных подряд, три экрана.",
     render: renderSpelling,
     leave: function () {

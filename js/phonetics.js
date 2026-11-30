@@ -243,8 +243,9 @@
   Core.register({
     id: "phonetics",
     title: "Фонетический разбор",
-    icon: "🔊",
-    color: "linear-gradient(135deg, #ff7ac6, #9b8cff)",
+    icon: "phonetics",
+    stat: { value: WORDS.length, forms: ["слово", "слова", "слов"], label: "для разбора" },
+    color: "linear-gradient(135deg, #ff6fb5, #8b5cf6)",
     sub: "Ударение, слоги, звуки и их признаки. Три ученика разбирают слова одновременно.",
     render: renderPhonetics,
     leave: function () {

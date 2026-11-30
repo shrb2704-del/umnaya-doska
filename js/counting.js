@@ -83,8 +83,9 @@
   Core.register({
     id: "counting",
     title: "Устный счёт и таблица умножения",
-    icon: "✖️",
-    color: "linear-gradient(135deg, #ff9f43, #ff5d6c)",
+    icon: "counting",
+    stat: { value: 6, forms: ["вид", "вида", "видов"], label: "устного счёта" },
+    color: "linear-gradient(135deg, #2fe0a2, #19a3e6)",
     sub: "Таблица умножения, деление, состав числа, счёт до 20 и до 100. Три ученика одновременно.",
     render: renderCounting,
     leave: function () {
