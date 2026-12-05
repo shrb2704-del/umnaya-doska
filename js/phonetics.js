@@ -176,7 +176,7 @@
     return [
       { opts: ["гласный", "согласный"], ans: "согласный", hint: "гласный или согласный" },
       { opts: ["звонкий", "глухой"], ans: s.voiced ? "звонкий" : "глухой", hint: "звонкий или глухой" },
-      { opts: ["парный", "непарный"], ans: s.paired ? "парный" : "непарный", hint: "парный или непарный по звонкости" },
+      { opts: ["парный", "непарный"], ans: s.paired ? "парный" : "непарный", hint: "парный или непарный по звонкости-глухости" },
       { opts: ["твёрдый", "мягкий"], ans: s.soft ? "мягкий" : "твёрдый", hint: "твёрдый или мягкий" }
     ];
   }
@@ -420,7 +420,7 @@
         Core.clear(choices);
         if (st.phase === "stress") {
           prompt.textContent = "Найди ударную гласную и нажми на неё";
-          promptSub.textContent = st.entry.custom ? "Своё слово: ударение не проверяется." : "";
+          promptSub.textContent = st.entry.custom ? "Своё слово: ударение не проверяется" : "";
           return;
         }
         if (st.phase === "sounds") {
@@ -432,7 +432,7 @@
           }
           var q = questionsFor(s)[st.qIdx];
           prompt.textContent = "Звук [" + s.symbol + "] — выбери признак";
-          promptSub.textContent = "Сейчас: " + q.hint + ".";
+          promptSub.textContent = "Сейчас: " + q.hint + "?";
           q.opts.forEach(function (opt) {
             choices.appendChild(el("button", {
               class: "btn chip-btn " + chipClass(opt),
@@ -443,7 +443,11 @@
           return;
         }
         prompt.textContent = "Слово разобрано: [" + transcription(st.an) + "]";
-        if (shared.common) {
+        if (st.entry.custom) {
+          // Своё слово модуль разбирает по правилам; исключения он не знает
+          promptSub.textContent = "Транскрипция построена автоматически, проверьте её";
+          choices.appendChild(el("button", { class: "btn gold", text: "Следующее слово", onclick: function () { start(dealEntry(ctx.index)); } }));
+        } else if (shared.common) {
           promptSub.textContent = st.place === 1 ? "Первое место!" : st.place + "-е место. Ждём новое слово.";
         } else {
           promptSub.textContent = "";
@@ -455,14 +459,14 @@
         var entry = st.entry;
         if (!entry.custom && entry.stress !== null && letterIdx !== entry.stress) {
           st.mistakes++;
-          Core.feedback(feedbackEl, false, "Ударение в другой гласной");
+          Core.feedback(feedbackEl, false, "Ударение падает на другую гласную");
           return;
         }
         st.an = analyze(entry.word, letterIdx);
         st.phase = "sounds";
         st.soundIdx = 0;
         st.qIdx = 0;
-        Core.feedback(feedbackEl, true, "Верно! Теперь звуки.");
+        Core.feedback(feedbackEl, true, entry.custom ? "Ударение отмечено. Теперь звуки" : "Верно! Теперь звуки");
         draw();
       }
 
@@ -498,7 +502,7 @@
           Core.feedback(feedbackEl, true, "Молодец! +" + gained + " ★");
           ctx.addStar(gained, feedbackEl);
         } else {
-          Core.feedback(feedbackEl, true, "Готово. Много ошибок: в этот раз без звезды");
+          Core.feedback(feedbackEl, true, "Готово. Много ошибок — в этот раз без звезды");
         }
         draw();
         // Общее слово разобрали все: через несколько секунд раздаём новое

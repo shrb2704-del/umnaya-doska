@@ -15,8 +15,8 @@
     if (kind === "mul") {
       tables.forEach(function (tt) {
         for (f = 2; f <= 10; f++) {
-          list.push({ text: tt + " × " + f, answer: tt * f });
-          if (f !== tt) list.push({ text: f + " × " + tt, answer: tt * f });
+          list.push({ text: tt + " · " + f, answer: tt * f });
+          if (f !== tt) list.push({ text: f + " · " + tt, answer: tt * f });
         }
       });
     } else if (kind === "div") {
@@ -24,14 +24,14 @@
         for (f = 2; f <= 10; f++) list.push({ text: (tt * f) + " : " + tt, answer: f });
       });
     } else if (kind === "miss") {
-      // Пропущенное число: ? × 7 = 42, 6 × ? = 42, 42 : ? = 6, ? : 7 = 6
+      // Пропущенное число (окошко, как в учебнике): □ · 7 = 42, 6 · □ = 42, 42 : □ = 6, □ : 7 = 6
       tables.forEach(function (tt) {
         for (f = 2; f <= 10; f++) {
           var p = tt * f;
-          list.push({ text: "? × " + tt + " = " + p, answer: f, full: true });
-          list.push({ text: tt + " × ? = " + p, answer: f, full: true });
-          list.push({ text: p + " : ? = " + f, answer: tt, full: true });
-          list.push({ text: "? : " + tt + " = " + f, answer: p, full: true });
+          list.push({ text: "\u25A1 · " + tt + " = " + p, answer: f, full: true });
+          list.push({ text: tt + " · \u25A1 = " + p, answer: f, full: true });
+          list.push({ text: p + " : \u25A1 = " + f, answer: tt, full: true });
+          list.push({ text: "\u25A1 : " + tt + " = " + f, answer: p, full: true });
         }
       });
     } else if (kind === "add20") {
@@ -58,12 +58,14 @@
       }
     } else {
       // Состав числа: a + ? = N и ? + a = N
-      for (part = 0; part <= comp; part++) {
-        list.push({ text: part + " + ? = " + comp, answer: comp - part, full: true });
-        list.push({ text: "? + " + part + " = " + comp, answer: comp - part, full: true });
+      // Состав чисел от 2 до 10, как в учебнике: «7 — это 3 и □»
+      for (var n = 2; n <= 10; n++) {
+        for (part = 1; part < n; part++) {
+          list.push({ text: n + " — это " + part + " и \u25A1", answer: n - part, full: true });
+        }
       }
     }
-    // Одинаковые тексты (например 2 × 3 из таблиц на 2 и на 3) оставляем один раз
+    // Одинаковые тексты (например 2 · 3 из таблиц на 2 и на 3) оставляем один раз
     var seen = {};
     return list.filter(function (q) {
       if (seen[q.text]) return false;
@@ -86,7 +88,7 @@
     icon: "counting",
     stat: { value: 6, forms: ["вид", "вида", "видов"], label: "устного счёта" },
     color: "linear-gradient(135deg, #2fe0a2, #19a3e6)",
-    sub: "Таблица умножения, деление, состав числа, счёт до 20 и до 100. Три ученика одновременно.",
+    sub: "Таблица умножения, деление, состав числа, сложение и вычитание в пределах 20 и 100. Три ученика решают одновременно.",
     render: renderCounting,
     leave: function () {
       if (cleanup) cleanup();
@@ -98,7 +100,6 @@
     var shared = {
       kind: "mul",                       // "mul" | "div" | "miss" | "comp" | "add20" | "add100"
       tables: [2, 3, 4, 5, 6, 7, 8, 9],
-      comp: 10,                          // 10 или 20
       work: "indiv",                     // "indiv" | "front"
       timerSec: 0,                       // 0 — без таймера
       questions: [],
@@ -111,7 +112,7 @@
       shared.shown = {};
       shared.questions = allQuestions(shared.kind, shared.tables, shared.comp);
       var name = "counting:" + shared.kind + ":" +
-        (shared.kind === "comp" ? shared.comp : (usesTables() ? shared.tables.join("") : "all"));
+        (usesTables() ? shared.tables.join("") : "all");
       shared.deck = Core.deck(name, shared.questions.map(function (q) { return q.text; }));
     }
 
@@ -146,8 +147,8 @@
         { value: "div", label: "Деление" },
         { value: "miss", label: "Пропущенное число" },
         { value: "comp", label: "Состав числа" },
-        { value: "add20", label: "± до 20" },
-        { value: "add100", label: "± до 100" }
+        { value: "add20", label: "+ и − в пределах 20" },
+        { value: "add100", label: "+ и − в пределах 100" }
       ], shared.kind, function (v) { shared.kind = v; apply(); }));
 
       if (usesTables()) {
@@ -169,22 +170,16 @@
           }));
         });
         c.appendChild(tb);
-      } else if (shared.kind === "comp") {
-        c.appendChild(el("span", { class: "label", text: "Число" }));
-        c.appendChild(Core.seg([
-          { value: 10, label: "10" },
-          { value: 20, label: "20" }
-        ], shared.comp, function (v) { shared.comp = v; apply(); }));
       }
 
       c.appendChild(Core.seg([
-        { value: "indiv", label: "Ученики вводят ответ" },
-        { value: "front", label: "Фронтально" }
+        { value: "indiv", label: "Ответ на клавиатуре" },
+        { value: "front", label: "Ответ вслух" }
       ], shared.work, function (v) { shared.work = v; apply(); }));
 
       c.appendChild(el("span", { class: "label", text: "Время" }));
       c.appendChild(Core.seg([
-        { value: 0, label: "Без" },
+        { value: 0, label: "Без таймера" },
         { value: 5, label: "5 с" },
         { value: 10, label: "10 с" }
       ], shared.timerSec, function (v) { shared.timerSec = v; apply(); }));

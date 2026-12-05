@@ -7,7 +7,7 @@
 
   function start() {
     if (typeof Core === "undefined") {
-      document.getElementById("app").textContent = "Не загрузилось ядро приложения (js/core.js).";
+      document.getElementById("app").textContent = "Приложение не запустилось: не загрузился файл js/core.js. Проверьте, что папка js лежит рядом с index.html.";
       return;
     }
     Core.init();

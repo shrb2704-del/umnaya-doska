@@ -304,6 +304,49 @@
     return muted;
   };
 
+
+  /* ---------- Типографика ----------
+   * Неразрывный пробел после однобуквенных слов (в, к, с, о, у, и, а, я),
+   * перед тире и между числом и словом: так короткое слово не остаётся
+   * в конце строки, а тире не переносится в начало следующей.
+   */
+  Core.typo = function (text) {
+    var s = String(text);
+    for (var i = 0; i < 2; i++) {
+      s = s.replace(/(^|[\s(«„ ])([аАвВиИкКоОсСуУяЯ]) (?=\S)/g, "$1$2 ");
+    }
+    return s
+      .replace(/ —/g, " —")
+      .replace(/(\d) (?=[а-яёА-ЯЁ])/g, "$1 ");
+  };
+
+  // Применяет типографику ко всем текстам страницы, в том числе появившимся позже.
+  // Текст для чтения не трогаем: он выводится по словам и обрабатывается отдельно.
+  function typoNode(node) {
+    if (node.nodeType === 3) {
+      var p = node.parentNode;
+      if (!p || (p.closest && p.closest(".reading-text, script, style, textarea"))) return;
+      var fixed = Core.typo(node.nodeValue);
+      if (fixed !== node.nodeValue) node.nodeValue = fixed;
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    var walker = document.createTreeWalker(node, 4 /* NodeFilter.SHOW_TEXT */, null);
+    var t;
+    while ((t = walker.nextNode())) typoNode(t);
+  }
+
+  function watchTypography() {
+    if (!window.MutationObserver) return;
+    typoNode(document.body);
+    new MutationObserver(function (records) {
+      records.forEach(function (r) {
+        if (r.type === "characterData") typoNode(r.target);
+        else Array.prototype.forEach.call(r.addedNodes, typoNode);
+      });
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+
   /* ---------- Звёзды ---------- */
 
   function renderStars() {
@@ -389,7 +432,7 @@
    *   });
    *   split.rebuild();
    */
-  var PLAYER_NAMES = ["Игрок 1", "Игрок 2", "Игрок 3"];
+  var PLAYER_NAMES = ["Ученик 1", "Ученик 2", "Ученик 3"];
 
   Core.createSplit = function (root, buildPanel) {
     var saved = parseInt(safeGet(PLAYERS_KEY, ""), 10);
@@ -407,7 +450,7 @@
 
     function drawPlayersSwitch() {
       Core.clear(playersHost);
-      playersHost.appendChild(Core.el("span", { class: "label", text: "Экранов" }));
+      playersHost.appendChild(Core.el("span", { class: "label", text: "Экраны" }));
       playersHost.appendChild(Core.seg([
         { value: 1, label: "1" },
         { value: 2, label: "2" },
@@ -534,7 +577,7 @@
         if (window.console) console.error(err);
         Core.clear(screen);
         screen.appendChild(Core.el("div", { class: "card" },
-          Core.el("p", { class: "lead", text: "Не удалось открыть задание. Вернитесь назад и попробуйте снова." })
+          Core.el("p", { class: "lead", text: "Не удалось открыть задание. Нажмите «Назад» и попробуйте снова." })
         ));
       }
     } else {
@@ -613,24 +656,24 @@
 
     var hero = el("section", { class: "hero glass" },
       el("div", { class: "hero-text" },
-        el("span", { class: "pill-badge" }, Core.icon("sparkle"), "Империя Знаний · умная доска"),
+        el("span", { class: "pill-badge" }, Core.icon("sparkle"), "Умная доска · Империя Знаний"),
         el("h1", { class: "hero-title" },
           "Читай.", el("br"), "Считай.", el("br"),
           el("span", { class: "grad-text", text: "Побеждай." })
         ),
-        el("p", { class: "hero-sub", text: "Тренажёры для начальной школы на интерактивной доске. " +
-          "У доски работают до трёх учеников сразу, а задания каждый раз новые." }),
+        el("p", { class: "hero-sub", text: "Тренажёры на интерактивной доске для начальной школы. " +
+          "У доски работают до трёх учеников сразу." }),
         el("div", { class: "hero-cta" },
           el("button", { class: "btn gold", onclick: function () {
             var t = document.getElementById("tasks");
             if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
           } }, "Выбрать задание", Core.icon("arrow")),
-          el("button", { class: "btn alt", onclick: newLesson }, Core.icon("star"), "Новый урок")
+          el("button", { class: "btn alt", onclick: newLesson }, Core.icon("star"), "Начать новый урок")
         ),
         el("div", { class: "features glass" },
           feature("players", "Три ученика", "у каждого свой экран"),
           feature("shuffle", "Без повторов", "задания каждый раз новые"),
-          feature("shield", "Без интернета", "можно открыть файлом")
+          feature("shield", "Без интернета", "запускается из файла на компьютере")
         )
       ),
       el("div", { class: "hero-art", "aria-hidden": "true" },
@@ -642,7 +685,7 @@
         el("span", { class: "float-chip c1", text: "А" }),
         el("span", { class: "float-chip c2", text: "7" }),
         el("span", { class: "float-chip c3", text: "Ё" }),
-        el("span", { class: "float-chip c4", text: "×" }),
+        el("span", { class: "float-chip c4", text: "+" }),
         el("span", { class: "float-chip c5", text: "Б" })
       )
     );
@@ -664,7 +707,7 @@
       el("h2", { class: "section-title", text: "Задания" }),
       tilesBox,
       el("div", { class: "home-footer" },
-        el("span", { text: "Звёзды копятся за правильные ответы в течение урока." })
+        el("span", { text: "Звёзды копятся за правильные ответы в течение урока" })
       )
     ];
   };
@@ -676,7 +719,7 @@
   }
 
   Core.toggleFullscreen = function () {
-    var failed = function () { Core.toast("Полный экран недоступен в этом браузере"); };
+    var failed = function () { Core.toast("В этом браузере режим «Во весь экран» не работает"); };
     try {
       var result;
       if (isFullscreen()) {
@@ -723,6 +766,7 @@
     });
     window.addEventListener("hashchange", Core.route);
     Core.route();
+    watchTypography();
   };
 
   if (typeof window !== "undefined") window.Core = Core;
